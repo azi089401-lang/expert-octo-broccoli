@@ -660,7 +660,8 @@ function startPeer(){
         if(!env)nextWorld();
         const others=[...peers.keys()];peers.forEach(p=>p.c.send({allow:c.peer}));wire(c,{join:others,env})}
       else setTimeout(()=>allowed.has(c.peer)?wire(c):c.close(),1500)});
-    peer.on('call',call=>{if(!peers.has(call.peer))return call.close();call.answer();call.on('stream',st=>{const a=new Audio();a.srcObject=st;a.play().catch(()=>{})})});
+    peer.on('call',call=>{const take=()=>{call.on('stream',st=>hear(call.peer,st));call.answer()};
+      if(peers.has(call.peer)||allowed.has(call.peer))take();else setTimeout(()=>peers.has(call.peer)?take():call.close(),3000)});
   });
 }
 function wire(c,hello){
@@ -675,19 +676,23 @@ function wire(c,hello){
   c.on('close',()=>{if(peers.get(c.peer)?.c!==c)return;peers.delete(c.peer);msg.textContent='طلع واحد'});
 }
 setInterval(()=>peers.forEach(p=>p.c.open&&p.c.send({x:me.x,z:me.z,e:env,name:myName,av:avatar,round,got:[...got],score})),150);
-let trying;
-setInterval(()=>{if(document.hidden)return;peers.forEach((p,id)=>{if(Date.now()-p.last>12000){peers.delete(id);p.c.close();msg.textContent='انقطع '+p.name}})},2000);
+let trying,tried=0;
+setInterval(()=>{if(document.hidden)return;peers.forEach((p,id)=>{const ice=p.c.peerConnection?.iceConnectionState;if(Date.now()-p.last>45000||ice==='failed'||ice==='closed'){peers.delete(id);p.c.close();msg.textContent='انقطع '+p.name}})},2000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)peers.forEach(p=>p.last=Date.now())});
 addEventListener('pagehide',()=>peers.forEach(p=>p.c.close()));
 function joinHost(){
   if(peers.has(hostId))return setTimeout(joinHost,4000);
-  if(peer&&!peer.disconnected){trying?.close();trying=peer.connect(hostId,{metadata:myName});wire(trying)}
+  if(peer&&!peer.disconnected){if(!trying||!peers.size&&Date.now()-tried>20000){trying?.close();tried=Date.now();trying=peer.connect(hostId,{metadata:myName});wire(trying);trying.on('close',()=>trying=null)}}
   msg.textContent='أدخل الغرفة…';setTimeout(joinHost,8000);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&peer&&!peer.destroyed&&peer.disconnected)peer.reconnect()});
+const voices={};
+function hear(id,st){let a=voices[id];if(!a){a=voices[id]=document.createElement('audio');a.autoplay=true;a.setAttribute('playsinline','');document.body.append(a)}
+  a.srcObject=st;a.play().catch(()=>msg.textContent='اضغط أي مكان عشان تسمع صوت خويك')}
+addEventListener('pointerdown',()=>Object.values(voices).forEach(a=>a.paused&&a.play().catch(()=>{})),true);
 async function invite(){
   try{await startPeer()}catch{return}
-  if(!env)nextWorld();
+  while(env!==7)nextWorld();
   const url=location.href.split('#')[0]+'#r='+(hostId||peer.id);
   if(!isHost())return msg.textContent='الدعوة يرسلها صاحب الغرفة';
   try{navigator.share?await navigator.share({title:'تعال معي في هوا',url}):(await navigator.clipboard.writeText(url),msg.textContent='انسخ الرابط، وأرسله لربعك')}catch{prompt('انسخ رابط الدعوة',url)}
@@ -746,7 +751,7 @@ $('#go').onclick=async()=>{
     if(await a!=='denied')addEventListener('deviceorientation',orient);
     if(await b!=='denied')addEventListener('devicemotion',step)}catch{}
   if(hostId)startPeer().then(joinHost).catch(()=>{});
-  $('#start').remove();if(hostId&&!env)nextWorld();await startCam();startHands();
+  $('#start').remove();if(hostId)while(env!==7)nextWorld();await startCam();startHands();
 };
 </script><!--study-->
 <style>
