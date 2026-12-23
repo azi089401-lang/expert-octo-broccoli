@@ -108,9 +108,15 @@ function draw_(){
   const p=$('#panel');p.style.display=tab?'block':'none';
   document.querySelectorAll('#dock button').forEach(b=>b.classList.toggle('sel',b.dataset.a==='p-'+tab));
   if(tab==='online'){
-    p.innerHTML=`<div class="opt"><span>أونلاين الحين<small>أي أحد معه الرابط يدخل على طول</small></span><span>${peers.size+1}</span></div><div id="plist"></div><div class="tiles">${tile('invite','people','دعوة')}${tile('avatar','user','شخصيتي')}${tile('rename','pen','اسمي')}${tile('mic','mic','المايك')}</div>`;
+    p.innerHTML=`<div class="opt"><span>أونلاين الحين<small>أي أحد معه الرابط يدخل على طول</small></span><span>${peers.size+1}</span></div><div id="plist"></div><div class="tiles">${isHost()?tile('invite','people','دعوة')+tile('spall','target','جيب الكل'):''}${tile('spgo','house','الرسبون')}${tile('avatar','user','شخصيتي')}${tile('rename','pen','اسمي')}${tile('mic','mic','المايك')}</div>`;
     const add_=(n,w)=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('small');d.className='opt';a.textContent=n;b.textContent=w;d.append(a,b);$('#plist').append(d)};
-    add_((myName||'أنت')+' (أنت)',names[env]);peers.forEach(x=>add_(x.name,names[x.env]||''));
+    add_((isHost()?'👑 ':'')+(myName||'أنت')+' (أنت'+(isHost()?' · أدمن':'')+')',names[env]);
+    peers.forEach((x,id)=>{add_((x.admin?'👑 ':'')+x.name+(x.admin?' (أدمن)':''),names[x.env]||'');
+      if(isHost()){const k=document.createElement('button');k.textContent='طرد';k.dataset.a='kick:'+id;$('#plist').lastChild.append(k)}});
+  }
+  if(tab==='spawn'){
+    p.innerHTML='<div class="opt"><span>وين يكون الرسبون؟<small>ربعك يطلعون بهالمكان أول ما يدخلون</small></span></div><div class="tiles">'+names.map((n,i)=>i?tile('sp'+i,['','mountain','star','mountain','mountain','rooms','house','city'][i],n,!spawn.here&&spawn.env===i):'').join('')+tile('sphere','pin','مكاني الحين',spawn.here)+'</div><div class="row"><button id="send" style="flex:1">أرسل الدعوة ('+(spawn.here?'مكاني في ':'')+names[spawn.env]+')</button></div>';
+    p.querySelector('#send').onclick=share;
   }
   if(tab==='env')p.innerHTML='<div class="tiles">'+names.map((n,i)=>tile('w'+i,['camera','mountain','star','mountain','mountain','rooms','house','city'][i],n,env===i)).join('')+'</div>';
   if(tab==='ctrl')p.innerHTML='<div class="tiles">'+tile('c-hand','hand','اليد',cfg.hand)+tile('c-gyro','flip','الرأس',cfg.gyro)+tile('c-walk','user','المشي',cfg.walk)+tile('c-touch','target','اللمس',true)+'</div><div class="opt"><small>تقدر تشغّل أكثر من طريقة مع بعض. اللمس والماوس شغالين دايماً.</small></div>';
@@ -128,6 +134,11 @@ function panelAct(a){
   else if(a==='prev')turn(page-1);else if(a==='next')turn(page+1);
   else if(a==='zin')home.o.s=Math.min(1.6,home.o.s*1.15);else if(a==='zout')home.o.s=Math.max(.6,home.o.s/1.15);
   else if(a==='exit')location.reload();
+  else if(/^sp[1-7]$/.test(a)){if(isHost())setSpawn({env:+a[2],x:0,z:0,here:false})}
+  else if(a==='sphere'){if(!env)msg.textContent='ادخل عالم أول وبعدين اختار مكانك';else if(isHost())setSpawn({env,x:me.x,z:me.z,here:true})}
+  else if(a==='spgo')goSpawn(!isHost());
+  else if(a==='spall'){if(isHost()){peers.forEach(p=>p.c.open&&p.c.send({spawn,tp:true}));goSpawn();msg.textContent='رجعت الكل للرسبون'}}
+  else if(a.startsWith('kick:'))kick(a.slice(5));
   else if(a==='avatar'){tab='';home.style.display='none';open('avatar')}
   else if(a==='rename'){const n=prompt('اسمك بالأونلاين')?.trim().slice(0,20);if(n){myName=n;try{localStorage.pname=n}catch{}}}
   else return false;
@@ -544,7 +555,7 @@ function drawFriends(at){
   for(const p of peers.values()){if(p.sx==null||Math.hypot(p.x-p.sx,p.z-p.sz)>4){p.sx=p.x;p.sz=p.z}p.sx+=(p.x-p.sx)*.2;p.sz+=(p.z-p.sz)*.2}
   for(const p of peers.values())if(p.env===env)at(p.sx,p.sz,(x,y,k)=>{G.textAlign='center';G.fillStyle='#0006';G.beginPath();G.ellipse(x,y,.45*k,.12*k,0,0,7);G.fill();G.fillStyle='#fff';
     const im=FACE_IMG[p.av]||FACE_IMG.a0;if(im.complete)G.drawImage(im,x-.48*k,y-1.8*k,.96*k,1.8*k);
-    G.font='14px system-ui';G.fillStyle='#fff';G.fillText(p.name,x,y-1.9*k-4)});
+    G.font='14px system-ui';G.fillStyle='#fff';G.fillText((p.admin?'👑 ':'')+p.name,x,y-1.9*k-4)});
 }
 
 function scene(t){
@@ -656,19 +667,25 @@ function startPeer(){
       msg.textContent='مشكلة بالاتصال: '+e.type;
       if(peer.destroyed){clearTimeout(fail);opening=null;no()}});
     peer.on('connection',c=>{
-      if(isHost()){if(peers.size>=7)return c.on('open',()=>c.close());
-        if(!env)nextWorld();
-        const others=[...peers.keys()];peers.forEach(p=>p.c.send({allow:c.peer}));wire(c,{join:others,env})}
+      if(isHost()){if(banned.has(c.peer)||peers.size>=7)return c.on('open',()=>c.close());
+        if(!env)goSpawn();
+        const others=[...peers.keys()];peers.forEach(p=>p.c.send({allow:c.peer}));wire(c,{join:others,spawn})}
       else setTimeout(()=>allowed.has(c.peer)?wire(c):c.close(),1500)});
     peer.on('call',call=>{const take=()=>{call.on('stream',st=>hear(call.peer,st));call.answer()};
       if(peers.has(call.peer)||allowed.has(call.peer))take();else setTimeout(()=>peers.has(call.peer)?take():call.close(),3000)});
   });
 }
 function wire(c,hello){
-  const add1=()=>{peers.set(c.peer,{c,last:Date.now(),x:0,z:0,env:0,name:String(c.metadata||'صاحبك').slice(0,20)});if(hello)c.send(hello);if(mic)peer.call(c.peer,mic);msg.textContent='دخل '+peers.get(c.peer).name};
+  const add1=()=>{peers.set(c.peer,{c,last:Date.now(),x:0,z:0,env:0,name:String(c.metadata||'صاحبك').slice(0,20),admin:c.peer===hostId});if(hello)c.send(hello);if(mic)peer.call(c.peer,mic);msg.textContent='دخل '+peers.get(c.peer).name};
   c.open?add1():c.on('open',add1);
   c.on('data',d=>{const p=peers.get(c.peer);if(!p||p.c!==c)return;p.last=Date.now();
-    if(c.peer===hostId){if(d.allow)allowed.add(d.allow);if(d.join){d.join.forEach(id=>{allowed.add(id);wire(peer.connect(id,{metadata:myName}))});for(let i=0;i<names.length&&env!==d.env;i++)nextWorld();me.z=-3}}
+    if(c.peer===hostId){
+      if(d.kick){kicked=true;peers.clear();Object.values(voices).forEach(a=>a.remove());peer.destroy();msg.textContent='الأدمن طردك من الغرفة';return}
+      if(d.drop){allowed.delete(d.drop);drop(d.drop)}
+      if(d.allow)allowed.add(d.allow);
+      if(validSpawn(d.spawn))spawn=d.spawn;
+      if(d.join)d.join.forEach(id=>{allowed.add(id);wire(peer.connect(id,{metadata:myName}))});
+      if((d.join||d.tp)&&validSpawn(d.spawn))goSpawn(true)}
     if(d.name)p.name=String(d.name).slice(0,20);
     if(FACES.includes(d.av))p.av=d.av;
     if(Number.isFinite(d.round)){if(d.round>round){round=d.round;got=new Set();score=0;if(!env)nextWorld()}p.round=d.round;p.score=Number(d.score)||0;if(d.round===round&&Array.isArray(d.got))d.got.forEach(i=>got.add(i))}
@@ -680,7 +697,39 @@ let trying,tried=0;
 setInterval(()=>{if(document.hidden)return;peers.forEach((p,id)=>{const ice=p.c.peerConnection?.iceConnectionState;if(Date.now()-p.last>45000||ice==='failed'||ice==='closed'){peers.delete(id);p.c.close();msg.textContent='انقطع '+p.name}})},2000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)peers.forEach(p=>p.last=Date.now())});
 addEventListener('pagehide',()=>peers.forEach(p=>p.c.close()));
+/* spawn point and admin (the room owner who sends the invite) */
+let spawn={env:7,x:0,z:0,here:false},kicked=false;
+const banned=new Set();
+const validSpawn=v=>!!v&&Number.isInteger(v.env)&&v.env>0&&v.env<names.length&&Number.isFinite(v.x)&&Number.isFinite(v.z);
+try{const v=JSON.parse(localStorage.spawn);if(validSpawn(v))spawn=v}catch{}
+/* behind=true puts guests a step behind the point so they don't stand inside the admin */
+function goSpawn(behind){
+  for(let i=0;i<names.length&&env!==spawn.env;i++)nextWorld();
+  me.x=spawn.x;me.z=spawn.z;
+  if(behind&&!(env>=5&&solid(me.x,me.z-1.5)))me.z-=1.5;
+  safe=[me.x,me.z];
+}
+function setSpawn(v){
+  spawn=v;try{localStorage.spawn=JSON.stringify(v)}catch{}
+  goSpawn();
+  peers.forEach(p=>p.c.open&&p.c.send({spawn}));
+  msg.textContent='الرسبون: '+names[v.env];
+}
+function drop(id){
+  const p=peers.get(id);peers.delete(id);p?.c.close();
+  [...(peer?.connections[id]||[])].forEach(x=>x.close());
+  voices[id]?.remove();delete voices[id];
+}
+function kick(id){
+  const p=peers.get(id);if(!isHost()||!p)return;
+  banned.add(id);allowed.delete(id);
+  peers.forEach((x,other)=>other!==id&&x.c.open&&x.c.send({drop:id}));
+  if(p.c.open)p.c.send({kick:true});
+  setTimeout(()=>{drop(id);draw_()},400);
+  msg.textContent='طردت '+p.name;
+}
 function joinHost(){
+  if(kicked)return;
   if(peers.has(hostId))return setTimeout(joinHost,4000);
   if(peer&&!peer.disconnected){if(!trying||!peers.size&&Date.now()-tried>20000){trying?.close();tried=Date.now();trying=peer.connect(hostId,{metadata:myName});wire(trying);trying.on('close',()=>trying=null)}}
   msg.textContent='أدخل الغرفة…';setTimeout(joinHost,8000);
@@ -690,12 +739,15 @@ const voices={};
 function hear(id,st){let a=voices[id];if(!a){a=voices[id]=document.createElement('audio');a.autoplay=true;a.setAttribute('playsinline','');document.body.append(a)}
   a.srcObject=st;a.play().catch(()=>msg.textContent='اضغط أي مكان عشان تسمع صوت خويك')}
 addEventListener('pointerdown',()=>Object.values(voices).forEach(a=>a.paused&&a.play().catch(()=>{})),true);
-async function invite(){
+function invite(){
+  if(!isHost())return msg.textContent='الدعوة يرسلها الأدمن بس';
+  tab='spawn';draw_();startPeer().catch(()=>{});
+}
+async function share(){
   try{await startPeer()}catch{return}
-  while(env!==7)nextWorld();
-  const url=location.href.split('#')[0]+'#r='+(hostId||peer.id);
-  if(!isHost())return msg.textContent='الدعوة يرسلها صاحب الغرفة';
-  try{navigator.share?await navigator.share({title:'تعال معي في هوا',url}):(await navigator.clipboard.writeText(url),msg.textContent='انسخ الرابط، وأرسله لربعك')}catch{prompt('انسخ رابط الدعوة',url)}
+  goSpawn();
+  const url=location.href.split('#')[0]+'#r='+peer.id;
+  try{navigator.share?await navigator.share({title:'تعال معي في هوا',url}):(await navigator.clipboard.writeText(url),msg.textContent='انسخ الرابط، وأرسله لربعك')}catch(e){if(e.name!=='AbortError')prompt('انسخ رابط الدعوة',url)}
 }
 async function toggleMic(){
   if(mic){mic.getAudioTracks().forEach(t=>t.enabled=!t.enabled);msg.textContent=mic.getAudioTracks()[0].enabled?'المايك شغال':'المايك مقفل';return}
