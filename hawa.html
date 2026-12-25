@@ -85,10 +85,10 @@ function apply(){
 apply();
 const home=document.createElement('div');home.id='home';
 const ic=n=>`<svg class="ic"><use href="#i-${n}"/></svg>`;
-const apps=[['play','يوتيوب','video','#d63031','youtube.com'],['spark','جمناي','gemini','#0984e3','gemini.google.com'],['chat','كلاود','claude','#c8724f','claude.ai'],['globe','المتصفح','web','#2d7dd2','google.com'],['phones','سبوتيفاي','spotify','#159a4c','spotify.com'],['play','CrazyGames','crazy','#6842ff','crazygames.com'],['books','ويكيبيديا','wiki','#636e72','wikipedia.org'],['map','خريطة','map','#00a884','maps.google.com'],
+const apps=[['play','يوتيوب','video','#d63031','youtube.com'],['ai','ChatGPT','gpt','#10a37f'],['spark','جمناي','gemini','#0984e3','gemini.google.com'],['chat','كلاود','claude','#c8724f','claude.ai'],['globe','المتصفح','web','#2d7dd2','google.com'],['phones','سبوتيفاي','spotify','#159a4c','spotify.com'],['play','CrazyGames','crazy','#6842ff','crazygames.com'],['books','ويكيبيديا','wiki','#636e72','wikipedia.org'],['map','خريطة','map','#00a884','maps.google.com'],
 ['ai','المساعد','ai','#6c5ce7'],['folder','ملفاتي','files','#e1a100'],['note','ملاحظات','notes','#f39c12'],['clock','الساعة','clock','#34495e'],
 ['timer','مؤقت','timer','#e17055'],['gear','الإعدادات','set','#7f8c8d'],['user','شخصيتي','avatar','#8e44ad'],['jet','قمرة F-18','jet','#1f4e79'],['star','لعبة النجوم','game','#b8860b'],['mountain','وسط البحر','w8','#0a6c8f'],['rooms','باك رومز','w5','#a68b00'],['house','البيت','w6','#a0522d'],['city','المدينة','w7','#4a6274']];
-const LINKS={wa:'https://web.whatsapp.com/',gpt:'https://chatgpt.com/',canva:'https://www.canva.com/',roblox:'https://www.roblox.com/',crazy:'https://www.crazygames.com/'};
+const LINKS={wa:'https://web.whatsapp.com/',canva:'https://www.canva.com/',roblox:'https://www.roblox.com/',crazy:'https://www.crazygames.com/'};
 const PER=9,PAGES=Math.ceil(apps.length/PER);let page=0;
 home.innerHTML='<div class="apps">'+apps.map(a=>`<button class="app" data-open="${a[2]}"><i style="background:${a[4]?'#fff':a[3]};color:${a[4]?a[3]:'#fff'}">${ic(a[0])}${a[4]?`<img alt="" src="https://www.google.com/s2/favicons?sz=128&domain=${a[4]}" onload="this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">`:''}</i>${a[1]}</button>`).join('')+'</div><div class="dots"><button data-a="prev">'+ic('right')+'</button>'+'<s></s>'.repeat(PAGES)+'<button data-a="next">'+ic('left')+'</button></div><div class="foot"><button data-a="center">'+ic('target')+' رتّب أمامي</button><button data-a="zin">'+ic('plus')+'</button><button data-a="zout">'+ic('minus')+'</button><button data-a="exit">خروج</button></div>';
 function turn(n){page=(n+PAGES)%PAGES;home.querySelectorAll('.app').forEach((b,i)=>b.hidden=(i/PER|0)!==page);home.querySelectorAll('.dots s').forEach((d,i)=>d.classList.toggle('on',i===page))}
@@ -144,7 +144,7 @@ function open(kind,src){
   if(kind==='web'){browser(b,src);kind=''}
   else if(src){const f=document.createElement('iframe');f.referrerPolicy='strict-origin-when-cross-origin';f.src=src;f.allow='autoplay; encrypted-media';b.append(f);if(kind==='video')b.classList.add('yt');kind=''}
   if(kind==='video')tube(b);
-  if(kind==='gemini'||kind==='claude')chat(b,kind);
+  if(kind==='gemini'||kind==='claude'||kind==='gpt'){chat(b,kind);w.classList.add('tall')}
   if(kind==='wiki')b.innerHTML='<iframe src="https://ar.m.wikipedia.org/"></iframe>';
   if(kind==='tiktok'||kind==='spotify'||kind==='insta')media(b,kind);
   if(kind==='set')settings(b);
@@ -160,24 +160,28 @@ function open(kind,src){
 }
 
 function chat(b,kind){
-  const name=kind==='claude'?'كلاود':'جمناي',store='key_'+kind,hist=[];
-  b.innerHTML=`<div class="chat"><div class="log"></div><div class="row"><input placeholder="اسأل ${name}"><button>أرسل</button></div></div>`;
+  const C={gemini:['جمناي','https://aistudio.google.com/apikey'],claude:['كلاود','https://console.anthropic.com/settings/keys'],gpt:['ChatGPT','https://platform.openai.com/api-keys']}[kind],name=C[0],store='key_'+kind,hist=[];
+  b.innerHTML=`<div class="chat"><div class="log"></div><div class="row"><input><button>أرسل</button></div></div>`;
   const log=b.querySelector('.log'),inp=b.querySelector('input'),say=t=>{const d=document.createElement('p');d.textContent=t;log.append(d);log.scrollTop=1e9;return d};
+  const key=()=>{try{return localStorage.getItem(store)||''}catch{return''}};
+  const ready=()=>{inp.placeholder=key()?'اسأل '+name:'الصق مفتاح '+name+' هنا';inp.type=key()?'text':'password'};
+  const help=()=>{const d=say('عشان يشتغل '+name+' الصق مفتاح API تحت واضغط أرسل (مرة وحدة). ');const a=document.createElement('a');a.href=C[1];a.target='_blank';a.rel='noopener';a.textContent='خذ المفتاح من هنا';d.append(a)};
+  if(!key())help();ready();
   let busy=false;
   const send=async()=>{
     const q=inp.value.trim();if(!q||busy)return;
-    let key;try{key=localStorage.getItem(store)}catch{}
-    if(!key){key=prompt(`الصق مفتاح API حق ${name} (ينحفظ في متصفحك)`)?.trim();if(!key)return;try{localStorage.setItem(store,key)}catch{}}
+    if(!key()){try{localStorage.setItem(store,q)}catch{return say('المتصفح ما يحفظ المفتاح')}inp.value='';say('انحفظ المفتاح، اسأل الحين');return ready()}
     busy=true;inp.value='';say('أنا: '+q);const out=say('…');hist.push({q});
+    const turns=(u,m)=>hist.flatMap(h=>h.a?[u(h.q),m(h.a)]:[u(h.q)]),msgs=turns(x=>({role:'user',content:x}),x=>({role:'assistant',content:x}));
     try{
-      const claude=kind==='claude';
-      const res=await fetch(claude?'https://api.anthropic.com/v1/messages':'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{method:'POST',
-        headers:claude?{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}:{'content-type':'application/json','x-goog-api-key':key},
-        body:JSON.stringify(claude?{model:'claude-sonnet-5-6',max_tokens:4000,messages:hist.flatMap(h=>h.a?[{role:'user',content:h.q},{role:'assistant',content:h.a}]:[{role:'user',content:h.q}])}
-          :{contents:hist.flatMap(h=>h.a?[{role:'user',parts:[{text:h.q}]},{role:'model',parts:[{text:h.a}]}]:[{role:'user',parts:[{text:h.q}]}])})});
-      if(res.status===401||res.status===403){try{localStorage.removeItem(store)}catch{}throw new Error('المفتاح غير صحيح')}
-      const j=await res.json();if(!res.ok)throw new Error(j.error?.message||res.status);
-      const t=(claude?j.content:j.candidates?.[0]?.content?.parts)?.map(x=>x.text||'').join('');
+      const k=key(),[url,headers,body]=kind==='claude'?['https://api.anthropic.com/v1/messages',{'x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},{model:'claude-sonnet-5-6',max_tokens:4000,messages:msgs}]
+        :kind==='gpt'?['https://api.openai.com/v1/chat/completions',{authorization:'Bearer '+k},{model:'chat-latest',messages:msgs}]
+        :['https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',{'x-goog-api-key':k},{contents:turns(x=>({role:'user',parts:[{text:x}]}),x=>({role:'model',parts:[{text:x}]}))}];
+      const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
+      const j=await res.json();
+      if(res.status===401||res.status===403){try{localStorage.removeItem(store)}catch{}ready();throw new Error('المفتاح غير صحيح، الصقه من جديد')}
+      if(!res.ok)throw new Error(j.error?.message||res.status);
+      const t=kind==='claude'?j.content?.map(x=>x.text||'').join(''):kind==='gpt'?j.choices?.[0]?.message?.content:j.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('');
       if(!t)throw new Error('ما وصل رد');
       hist.at(-1).a=t;out.textContent=name+': '+t;
     }catch(e){hist.pop();out.textContent='خطأ: '+e.message}
@@ -443,7 +447,7 @@ function orient(e){
 
 async function startCam(){
   cam.srcObject?.getTracks().forEach(t=>t.stop());
-  try{cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}});await cam.play()}
+  try{cam.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:2560},height:{ideal:1440}}});await cam.play()}
   catch{msg.textContent='تعذر فتح الكاميرا: افتح الصفحة من رابط https واسمح بالكاميرا'}
   cam.style.transform=facing==='user'?'scaleX(-1)':'';
 }
@@ -481,19 +485,22 @@ function palm(L,dist){
   if(!palmDone&&now-palmAt>800){palmDone=true;cur.style.transform='';beep();
     if(home.style.display==='none'){home.style.display='';Object.assign(home.o,{y:view.y,p:view.p,sx:0,sy:0})}else home.style.display='none'}
 }
-function hover(el){const t=el?.closest?.('button,a,label')||null;if(t===hot)return;if(hot)hot.style.outline='';hot=t;if(t)t.style.outline='3px solid #fff'}
+function hover(){}
+const beam=document.createElement('div');beam.style.cssText='position:fixed;left:0;top:0;height:3px;border-radius:3px;background:linear-gradient(90deg,#fff,#fffc);box-shadow:0 0 8px 2px #fff;transform-origin:0 50%;pointer-events:none;z-index:45;display:none';document.body.append(beam);
+function laser(fx,fy){requestAnimationFrame(()=>{if(cur.style.display==='none')return beam.style.display='none';beam.style.display='block';beam.style.width=Math.hypot(px-fx,py-fy)+'px';beam.style.transform=`translate(${fx}px,${fy}px) rotate(${Math.atan2(py-fy,px-fx)}rad)`})}
 function hand(){
   if(cfg.lite||!cfg.hand||!tracker||!cam.videoWidth||cam.currentTime===last||performance.now()-handT<45)return;
   handT=performance.now();
   last=cam.currentTime;
   const L=tracker.detectForVideo(cam,performance.now()).landmarks[0];
-  if(!L){hover(null);three(false);cur.style.display='none';if(pinched)up('h');pinched=false;return}
+  if(!L){beam.style.display='none';hover(null);three(false);cur.style.display='none';if(pinched)up('h');pinched=false;return}
   const W=cam.videoWidth,H=cam.videoHeight,k=Math.max(innerWidth/W,innerHeight/H);
   const dist=(i,j)=>Math.hypot((L[i].x-L[j].x)*W,(L[i].y-L[j].y)*H);
   const g3=isThree(L,dist);three(g3);
-  if(g3||document.body.classList.contains('clean')){cur.style.display='none';if(pinched)up('h');pinched=false;return}
-  let x=((L[4].x+L[8].x)/2-.5)*W*k;if(facing==='user')x=-x;x+=innerWidth/2;
-  const y=((L[4].y+L[8].y)/2-.5)*H*k+innerHeight/2;
+  if(g3||document.body.classList.contains('clean')){beam.style.display='none';cur.style.display='none';if(pinched)up('h');pinched=false;return}
+  let x=(L[5].x+(L[5].x-L[0].x)*1.1-.5)*W*k;if(facing==='user')x=-x;x+=innerWidth/2;
+  const y=(L[5].y+(L[5].y-L[0].y)*1.1-.5)*H*k+innerHeight/2;
+  laser((facing==='user'?-1:1)*(L[8].x-.5)*W*k+innerWidth/2,(L[8].y-.5)*H*k+innerHeight/2);
   const sm=Math.min(.85,Math.max(.18,Math.hypot(x-px,y-py)/90));px+=(x-px)*sm;py+=(y-py)*sm;
   const ratio=dist(4,8)/dist(0,9),now=pinched?ratio<.45:ratio<.28;
   cur.style.display='block';cur.style.left=px+'px';cur.style.top=py+'px';cur.classList.toggle('on',now);hover(document.elementFromPoint(px,py));if(!now&&!pinched)palm(L,dist);
@@ -603,7 +610,7 @@ function ocean(w,h,F,hz){
   if(!sea){G.fillStyle='#0a4a66';G.fillRect(0,0,w,h);return}
   const now=performance.now(),gap=now-sea.last;sea.last=now;
   if(gap<200){sea.slow+=((gap>19?1:0)-sea.slow)*.05;if(sea.slow>.5&&sea.q>.5){sea.q-=.15;sea.slow=0}}
-  const k=Math.min(devicePixelRatio||1,1.6)*sea.q,W=Math.round(w*k),H=Math.round(h*k),{gl,c}=sea;
+  const k=Math.min(devicePixelRatio||1,2)*sea.q,W=Math.round(w*k),H=Math.round(h*k),{gl,c}=sea;
   if(c.width!==W||c.height!==H){c.width=W;c.height=H;gl.viewport(0,0,W,H)}
   gl.uniform1f(gl.getUniformLocation(sea.pr,'eye'),1.6+fly);gl.uniform2f(sea.res,W,H);gl.uniform2f(sea.pos,me.x,me.z);gl.uniform1f(sea.yaw,view.y);gl.uniform1f(sea.f,F/w);gl.uniform1f(sea.hz,hz/h);gl.uniform1f(sea.t,(now/1000)%600);
   gl.drawArrays(gl.TRIANGLES,0,3);G.drawImage(c,0,0,w,h);
@@ -790,7 +797,7 @@ function startPeer(){
 function wire(c,hello){
   const add1=()=>{peers.set(c.peer,{c,last:Date.now(),x:0,z:0,env:0,name:String(c.metadata||'صاحبك').slice(0,20)});if(hello)c.send(hello);if(mic)peer.call(c.peer,mic);msg.textContent='دخل '+peers.get(c.peer).name};
   c.open?add1():c.on('open',add1);
-  c.on('data',d=>{const p=peers.get(c.peer);if(!p||p.c!==c)return;p.last=Date.now();if(typeof d.chat==='string')chatAdd(p.name,d.chat.slice(0,200));
+  c.on('data',d=>{const p=peers.get(c.peer);if(!p||p.c!==c)return;p.last=Date.now();if(d.show)showShared(p.name,d.show);if(typeof d.chat==='string')chatAdd(p.name,d.chat.slice(0,200));
     if(c.peer===hostId){if(d.allow)allowed.add(d.allow);if(d.join){d.join.forEach(id=>{allowed.add(id);wire(peer.connect(id,{metadata:myName}))});for(let i=0;i<names.length&&env!==d.env;i++)nextWorld();me.z=-3}}
     if(d.name)p.name=String(d.name).slice(0,20);
     if(FACES.includes(d.av))p.av=d.av;
@@ -813,6 +820,14 @@ const voices={};
 function hear(id,st){let a=voices[id];if(!a){a=voices[id]=document.createElement('audio');a.autoplay=true;a.setAttribute('playsinline','');document.body.append(a)}
   a.srcObject=st;a.play().catch(()=>msg.textContent='اضغط أي مكان عشان تسمع صوت خويك')}
 addEventListener('pointerdown',()=>Object.values(voices).forEach(a=>a.paused&&a.play().catch(()=>{})),true);
+const SHARE={video:/^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}(\?[\w=&]*)?$/,spotify:/^https:\/\/open\.spotify\.com\/embed\/\w+\/\w+$/};
+function showShared(name,v){if(!Object.hasOwn(SHARE,v.kind)||typeof v.src!=='string'||!SHARE[v.kind].test(v.src))return;open(v.kind,v.src);home.style.display='none';msg.textContent=name+' شارك معك'}
+const shareBtn=document.createElement('button');shareBtn.textContent='📤 شارك مع خويك';
+shareBtn.style.cssText='position:fixed;z-index:26;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));padding:10px 18px;border-radius:30px;background:#000c;color:#fff;border:1px solid #fff8;display:none;white-space:nowrap';
+document.body.append(shareBtn);for(const ev of['pointerdown','click'])shareBtn.addEventListener(ev,e=>e.stopPropagation());
+const shareable=()=>[...objs].reverse().map(o=>({kind:o.el.dataset.kind,src:o.el.querySelector('iframe')?.src})).find(v=>v.src&&Object.hasOwn(SHARE,v.kind)&&SHARE[v.kind].test(v.src));
+shareBtn.onclick=()=>{const v=shareable();if(!v)return;peers.forEach(p=>p.c.open&&p.c.send({show:v}));msg.textContent='انرسل لخويك'};
+setInterval(()=>shareBtn.style.display=peers.size&&!(window.Jet&&window.Jet.on)&&shareable()?'':'none',500);
 async function invite(){
   try{await startPeer()}catch{return}
   while(env!==7)nextWorld();
