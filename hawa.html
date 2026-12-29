@@ -93,7 +93,7 @@ const PER=9,PAGES=Math.ceil(apps.length/PER);let page=0;
 home.innerHTML='<div class="apps">'+apps.map(a=>`<button class="app" data-open="${a[2]}"><i style="background:${a[4]?'#fff':a[3]};color:${a[4]?a[3]:'#fff'}">${ic(a[0])}${a[4]?`<img alt="" src="https://www.google.com/s2/favicons?sz=128&domain=${a[4]}" onload="this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">`:''}</i>${a[1]}</button>`).join('')+'</div><div class="dots"><button data-a="prev">'+ic('right')+'</button>'+'<s></s>'.repeat(PAGES)+'<button data-a="next">'+ic('left')+'</button></div><div class="foot"><button data-a="center">'+ic('target')+' رتّب أمامي</button><button data-a="zin">'+ic('plus')+'</button><button data-a="zout">'+ic('minus')+'</button><button data-a="exit">خروج</button></div>';
 function turn(n){page=(n+PAGES)%PAGES;home.querySelectorAll('.app').forEach((b,i)=>b.hidden=(i/PER|0)!==page);home.querySelectorAll('.dots s').forEach((d,i)=>d.classList.toggle('on',i===page))}
 turn(0);
-add(home);
+add(home);home.o.pin=true;
 
 /* toolbar panels */
 let tab='';
@@ -390,7 +390,8 @@ function down(id,x,y,t){
   if(t?.id==='jet'){drags.set(id,{jet:1});window.Jet.down(id,x,y);return}
   if(t?.closest('#joy')){drags.set(id,{joy:1});move(id,x,y);return}
   if(t?.id==='bg'){drags.set(id,{look:1,x});return}
-  const btn=t?.closest('button');if(btn){act(btn);if(id==='h'&&!btn.dataset.a&&!btn.dataset.open)btn.click();return}
+  const btn=t?.closest('button');if(btn&&btn.closest('#home')){drags.set(id,{o:home.o,x,y,x0:x,y0:y,tap:btn});return}
+  if(btn){act(btn);if(id==='h'&&!btn.dataset.a&&!btn.dataset.open)btn.click();return}
   if(id==='h'){const sc=t?.closest('.log,#spages');if(sc){drags.set(id,{scroll:sc,y});return}if(t?.closest('input,textarea')){t.focus();return}}
   if(t?.dataset.draw){drags.set(id,{c:t,last:null});move(id,x,y);return}
   if(t?.closest('.chat'))return;
@@ -405,12 +406,13 @@ function move(id,x,y){
   if(d.look){const dy=(x-d.x)/PPR();off+=dy;view.y+=dy;d.x=x;return}
   if(d.c){const r=d.c.getBoundingClientRect(),g=d.c.getContext('2d'),p=[(x-r.left)*1800/r.width,(y-r.top)*1200/r.height];
     g.lineWidth=18;g.lineCap='round';g.beginPath();g.moveTo(...(d.last||p));g.lineTo(p[0]+.1,p[1]);g.stroke();d.last=p;return}
+  if(d.tap){if(Math.hypot(x-d.x0,y-d.y0)<12)return;d.tap=null}
   if(d.o.pin){d.o.sx+=x-d.x;d.o.sy+=y-d.y}d.o.y+=(x-d.x)/PPR();d.o.p-=(y-d.y)/PPR();d.x=x;d.y=y;
 }
-const up=id=>{if(drags.get(id)?.jet)window.Jet.up(id);if(drags.get(id)?.joy){joy.x=joy.y=0;$('#joy i').style.transform=''}drags.delete(id)};
+const up=(id,cancel)=>{const b=drags.get(id)?.tap;if(b&&!cancel){act(b);if(id==='h'&&!b.dataset.a&&!b.dataset.open)b.click()}if(drags.get(id)?.jet)window.Jet.up(id);if(drags.get(id)?.joy){joy.x=joy.y=0;$('#joy i').style.transform=''}drags.delete(id)};
 addEventListener('pointerdown',e=>{if(!e.target.closest('#start'))down(e.pointerId,e.clientX,e.clientY,e.target)});
 addEventListener('pointermove',e=>move(e.pointerId,e.clientX,e.clientY));
-addEventListener('pointerup',e=>up(e.pointerId));addEventListener('pointercancel',e=>up(e.pointerId));
+addEventListener('pointerup',e=>up(e.pointerId));addEventListener('pointercancel',e=>up(e.pointerId,true));
 addEventListener('click',e=>{if(e.detail===0){const b=e.target.closest('button');if(b&&b.id!=='go'&&!b.closest('.chat'))act(b)}});
 
 /* keep screens fixed in the room */
@@ -478,7 +480,7 @@ function three(on){
   else if(now-seen3>300){since=0;fired=false}
 }
 let palmAt=0,palmSeen=0,palmDone=false,hot=null;
-function palm(L,dist){
+function palm(L,dist){return;
   const open=[8,12,16,20].every(i=>dist(0,i)>dist(0,i-2)*1.18)&&dist(4,8)/dist(0,9)>.8,now=performance.now();
   if(!open){if(now-palmSeen>350){palmAt=0;palmDone=false;cur.style.transform=''}return}
   palmSeen=now;palmAt=palmAt||now;cur.style.transform=palmDone?'':`scale(${1+Math.min(1,(now-palmAt)/800)})`;
