@@ -586,16 +586,26 @@ const mk=(t,title)=>{const b=document.createElement('button');b.textContent=t;b.
 const up_=mk('▲','اصعد'),dn=mk('▼','انزل'),vb=mk('VR','وضع النظارة');
 for(const ev of['pointerdown','pointerup','click'])pad.addEventListener(ev,e=>e.stopPropagation());
 for(const[b,v]of[[up_,1],[dn,-1]]){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);flyDir=v};b.onpointerup=b.onpointercancel=()=>flyDir=0}
-const vrc=document.createElement('canvas');vrc.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:27;background:#000;display:none';
-const vg=vrc.getContext('2d');for(const ev of['pointerdown','click'])vrc.addEventListener(ev,e=>e.stopPropagation());
-vrc.onclick=()=>{vr=false;vrc.style.display='none'};
-vb.onclick=()=>{vr=true;vrc.style.display='block';msg.textContent='اقلب الجوال بالعرض. المس الشاشة للخروج'};
-function split(){if(!vr)return;if(!env){vrc.onclick();return}
-  const W=Math.round(innerWidth*2),H=Math.round(innerHeight*2);if(vrc.width!==W||vrc.height!==H){vrc.width=W;vrc.height=H}
-  const hw=W/2,k=Math.max(hw/bg.width,H/bg.height),sw=hw/k,sh=H/k;
-  for(const i of[0,1])vg.drawImage(bg,(bg.width-sw)/2,(bg.height-sh)/2,sw,sh,i*hw,0,hw,H);
-  vg.fillStyle='#000';vg.fillRect(hw-4,0,8,H);requestAnimationFrame(split)}
-vb.addEventListener('click',()=>requestAnimationFrame(split));
+const vrc=document.createElement('canvas');vrc.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:47;background:#000;display:none';document.body.append(vrc);
+const vg=vrc.getContext('2d');let ipd=0,zoom=1,wake=null;
+try{ipd=+localStorage.ipd||0;zoom=+localStorage.vrzoom||1}catch{}
+const vbar=document.createElement('div');vbar.style.cssText='position:fixed;z-index:48;left:50%;transform:translateX(-50%);bottom:4px;display:none;gap:6px;direction:ltr';
+for(const[t,fn]of[['◀▶',()=>ipd+=.02],['▶◀',()=>ipd-=.02],['+',()=>zoom+=.08],['−',()=>zoom-=.08],['✕',()=>stopVr()]]){const b=document.createElement('button');b.textContent=t;b.style.cssText='min-width:44px;height:34px;border-radius:17px;background:#222c;color:#fff;border:1px solid #555';
+  b.onclick=()=>{fn();ipd=Math.max(-.2,Math.min(.2,ipd));zoom=Math.max(.7,Math.min(1.5,zoom));try{localStorage.ipd=ipd;localStorage.vrzoom=zoom}catch{}};vbar.append(b)}
+document.body.append(vbar);
+vb.style.cssText+=';position:fixed;z-index:26;left:12px;top:calc(92px + env(safe-area-inset-top))';document.body.append(vb);
+for(const el of[vrc,vbar,vb])for(const ev of['pointerdown','pointerup','click'])el.addEventListener(ev,e=>e.stopPropagation());
+function stopVr(){vr=false;vrc.style.display=vbar.style.display='none';wake?.release().catch(()=>{});wake=null}
+function split(){if(!vr)return;requestAnimationFrame(split);
+  const W=Math.round(innerWidth*Math.min(2,devicePixelRatio||1)),H=Math.round(innerHeight*Math.min(2,devicePixelRatio||1));if(vrc.width!==W||vrc.height!==H){vrc.width=W;vrc.height=H}
+  vg.fillStyle='#000';vg.fillRect(0,0,W,H);
+  if(H>W){vg.fillStyle='#fff';vg.textAlign='center';vg.font=W*.06+'px system-ui';vg.fillText('اقلب الجوال بالعرض',W/2,H/2);return}
+  const src=env?bg:cam,iw=env?bg.width:cam.videoWidth,ih=env?bg.height:cam.videoHeight;if(!iw)return;
+  const hw=W/2,ew=hw*.94,eh=H*.86;
+  for(const side of[-1,1]){const cx=hw+side*(hw/2+ipd*hw),k=Math.max(ew/iw,eh/ih)*zoom,dw=iw*k,dh=ih*k;
+    vg.save();vg.beginPath();vg.roundRect?vg.roundRect(cx-ew/2,(H-eh)/2,ew,eh,eh*.22):vg.rect(cx-ew/2,(H-eh)/2,ew,eh);vg.clip();vg.drawImage(src,cx-dw/2,H/2-dh/2,dw,dh);vg.restore()}
+}
+vb.onclick=async()=>{vr=true;vrc.style.display='block';vbar.style.display='flex';requestAnimationFrame(split);try{wake=await navigator.wakeLock?.request('screen')}catch{}};
 let flyT=performance.now();
 setInterval(()=>{const n=performance.now(),dt=Math.min(.1,(n-flyT)/1000);flyT=n;
   pad.style.display=env?'flex':'none';if(!env)fly=0;else fly=Math.max(0,Math.min(env===5||env===6?1.2:25,fly+flyDir*dt*(env===5||env===6?1.5:6)))},30);
