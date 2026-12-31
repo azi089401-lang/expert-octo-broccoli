@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>محاكي الهليكوبتر — إصدار مطوّر</title>
+<meta name="theme-color" content="#101a24">
+<meta name="claude:search" content="محاكي طيران هليكوبتر ثلاثي الأبعاد بتحكم يدوي كامل. يدعم يد PS5 وعصي اللمس ولوحة المفاتيح، مع إقلاع وهبوط على المهابط.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark;--p:#091521dd;--t:#eef6f2;--a:#ffb020;--g:#6fe3a5}
+html,body{margin:0;height:100%;overflow:hidden;background:#0f1a20;color:var(--t);font-family:system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+.box{position:fixed;background:var(--p);border-radius:8px;padding:8px 12px;font-size:14px}
+#hud{top:calc(8px + env(safe-area-inset-top,0px));right:8px;font-variant-numeric:tabular-nums;line-height:1.7}
+#hud b{color:var(--g);display:inline-block;min-width:48px;direction:ltr}
+#msg{font-size:13px;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;width:min(300px,80vw)}
+#pad{top:calc(8px + env(safe-area-inset-top,0px));left:8px;max-width:45vw;color:var(--a)}
+button{font:inherit;background:var(--a);color:#14100a;border:0;border-radius:6px;padding:8px 14px;margin:4px}
+.stick{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;border:2px solid #fff8;background:#0004;touch-action:none}
+.stick i{position:absolute;width:48px;height:48px;border-radius:50%;background:var(--a);left:34px;top:34px}
+#L{left:16px}#R{right:16px}
+#vrb{position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:5}
+#mission{position:fixed;left:8px;bottom:150px;max-width:220px;background:#07131dcc;border:1px solid #8ca7b455;border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.6}
+#mission b{color:#ffd36c}
+#help{position:fixed;right:8px;bottom:145px;max-width:190px;background:#07131dcc;border-radius:9px;padding:8px;font-size:11px;line-height:1.55}
+.vr #hud,.vr #pad,.vr #help{visibility:hidden}.vr .stick{opacity:0;pointer-events:none}
+button{box-shadow:0 3px 12px #0005;cursor:pointer}
+
+</style>
+</head>
+<body>
+<div class="box" id="hud">الارتفاع <b id="alt">0</b> م<br>السرعة <b id="spd">0</b> كم/س<br>الصعود <b id="vs">0</b> م/ث<br>الكولكتيف <b id="col">0</b>٪<br>الاتجاه <b id="hdg">0</b>°</div>
+<div class="box" id="pad">وصّل اليد واضغط أي زر</div>
+<div class="box" id="msg"><div id="txt">العصا اليسار: فوق/تحت للقوة، يمين/يسار للذيل<br>العصا اليمين: ميلان الهليكوبتر<br><br>ارفع القوة بهدوء، تطير عند 50٪ تقريباً.<br>△ الكاميرا، ○ إعادة</div><button id="go">ابدأ الطيران</button></div>
+<div id="mission">المهمة: <b>مرافقة جوية تدريبية</b><br>اقترب من الطائرات الافتراضية وحافظ على السيطرة.<br><span id="range">المسافة: —</span></div><div id="help">السحب على الشاشة: تدوير الكاميرا<br>W/S: قوة · الأسهم: ميلان<br>C: تبديل الكاميرا · R: إعادة</div><button id="vrb">وضع VR</button>
+<div class="stick" id="L"><i></i></div><div class="stick" id="R"><i></i></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),T=THREE;
+const ren=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});const PR=Math.min(devicePixelRatio||1,2);ren.setPixelRatio(PR);ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;document.body.appendChild(ren.domElement);
+const sc=new T.Scene();sc.background=new T.Color(0x9cc7e8);sc.fog=new T.Fog(0x9cc7e8,220,1250);
+const cam=new T.PerspectiveCamera(70,1,.1,2000);
+let turned=false;function size(){const b=document.body;turned=innerHeight>innerWidth;b.style.cssText=turned?`position:fixed;top:0;left:0;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:translateX(${innerWidth}px) rotate(90deg)`:'';const w=b.clientWidth,h=b.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+sc.add(new T.HemisphereLight(0xdceeff,0x514b3d,.85));const sun=new T.DirectionalLight(0xfff2d0,1.05);sun.position.set(50,100,30);sc.add(sun);
+function mesh(g,c,x,y,z,p){const m=new T.Mesh(g,new T.MeshLambertMaterial({color:c}));m.position.set(x,y,z);(p||sc).add(m);return m}
+const box=(w,h,d,c,x,y,z,p)=>mesh(new T.BoxGeometry(w,h,d),c,x,y,z,p);
+function canvas(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');draw(g);const t=new T.CanvasTexture(c);t.g=g;return t}
+function tiled(t,x,y){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(x,y);t.anisotropy=8;return t}
+let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647;
+const sand=canvas(256,256,g=>{g.fillStyle='#b59b70';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){g.fillStyle=['#a68c62','#c4ab80','#8f7b56','#cdb78e'][i%4];g.fillRect(rnd()*256,rnd()*256,1+rnd()*3,1+rnd()*3)}});
+const flat=(w,h,m,x,y,z)=>{const o=new T.Mesh(new T.PlaneGeometry(w,h),m);o.rotation.x=-Math.PI/2;o.position.set(x,y,z);sc.add(o);return o};
+const lam=o=>new T.MeshLambertMaterial(o);
+flat(3000,3000,lam({map:tiled(sand,120,120),color:0xb8ad98}),0,0,0);
+const road=canvas(64,64,g=>{g.fillStyle='#3a3c3f';g.fillRect(0,0,64,64);g.fillStyle='#e8e4d8';g.fillRect(30,8,4,30);g.fillRect(2,0,2,64);g.fillRect(60,0,2,64)});
+flat(14,1200,lam({map:tiled(road,1,80)}),40,.03,-150);
+const pads=[[0,0],[0,-220],[180,-80]];
+const hpad=canvas(256,256,g=>{g.fillStyle='#4a4f52';g.beginPath();g.arc(128,128,127,0,7);g.fill();g.strokeStyle='#ffd23f';g.lineWidth=9;g.beginPath();g.arc(128,128,108,0,7);g.stroke();g.fillStyle='#fff';g.font='bold 130px sans-serif';g.textAlign='center';g.fillText('H',128,174)});
+for(const [x,z] of pads){const o=mesh(new T.CircleGeometry(10,48),0xffffff,x,.08,z);o.material.map=hpad;o.rotation.x=-Math.PI/2}
+const facade=c=>canvas(128,256,g=>{g.fillStyle=c;g.fillRect(0,0,128,256);for(let y=10;y<244;y+=24)for(let x=8;x<120;x+=22){g.fillStyle=rnd()<.15?'#f4d58d':'#34495a';g.fillRect(x,y,13,15);g.fillStyle='#0003';g.fillRect(x,y+15,13,3)}});
+const faces=['#d2c0a0','#b9bfc2','#c29a7a'].map(c=>lam({map:facade(c)})),roof=lam({color:0x8d8478});
+const leaf=new T.SphereGeometry(1,12,9),trunk=new T.CylinderGeometry(.25,.4,3,8),blocks=[];
+for(let i=0;i<260;i++){const x=rnd()*800-400,z=rnd()*800-500;if(Math.abs(x-40)<22||pads.some(p=>Math.hypot(x-p[0],z-p[1])<30))continue;
+if(i<60){const w=8+rnd()*12,h=8+rnd()*35,f=faces[i%3],m=new T.Mesh(new T.BoxGeometry(w,h,w),[f,f,roof,roof,f,f]);m.position.set(x,h/2,z);sc.add(m);box(w+.6,.7,w+.6,0x9b9082,x,h,z);box(3,1.6,2,0x777b7e,x+1,h+1,z);blocks.push([x,z,w/2+1.5,h+1])}
+else{mesh(trunk,0x6b4a2f,x,1.5,z);for(let j=0;j<4;j++){const o=mesh(leaf,[0x47693a,0x54773f,0x3d5c33][j%3],x+rnd()*2-1,3.6+rnd()*1.6,z+rnd()*2-1);o.scale.setScalar(1.3+rnd())}blocks.push([x,z,2,6])}}
+for(let i=0;i<34;i++){const a=i/34*6.283,h=60+rnd()*90,g=new T.ConeGeometry(100+rnd()*70,h,24,6),v=g.attributes.position;
+for(let j=0;j<v.count;j++)if(v.getY(j)<h/2-1){const k=1+.18*Math.sin(v.getX(j)*.11+v.getZ(j)*.07);v.setX(j,v.getX(j)*k);v.setZ(j,v.getZ(j)*k)}g.computeVertexNormals();mesh(g,0x8c7358,Math.cos(a)*720,h/2-3,Math.sin(a)*720-100)}
+const puff=canvas(128,128,g=>{const r=g.createRadialGradient(64,64,4,64,64,62);r.addColorStop(0,'#fffd');r.addColorStop(1,'#fff0');g.fillStyle=r;g.fillRect(0,0,128,128)});
+for(let i=0;i<45;i++){const c=new T.Sprite(new T.SpriteMaterial({map:puff,fog:false,depthWrite:false}));c.position.set(rnd()*1400-700,140+rnd()*90,rnd()*1400-800);c.scale.set(80+rnd()*90,25+rnd()*20,1);sc.add(c)}
+
+// Runway details and distant training aircraft (visual-only; no weapons or combat mechanics).
+for(let z=-560;z<420;z+=34){
+  box(1.2,.045,15,0xe9e5d9,40,.08,z);
+}
+const aircraft=[];
+function makeTrainer(x,y,z,phase,color){
+  const g=new T.Group();sc.add(g);g.position.set(x,y,z);
+  const body=mesh(new T.ConeGeometry(.72,5.2,10),color,0,0,0,g);body.rotation.x=-Math.PI/2;
+  box(8,.12,.85,color,0,-.05,.1,g);
+  box(2.5,.1,.55,color,0,.15,-1.55,g);
+  box(.12,1.7,.5,0xe4e8ed,0,.15,1.9,g);
+  const canopy=mesh(new T.SphereGeometry(1,12,8),0x7db7d7,0,.28,-.55,g);canopy.scale.set(.42,.22,.75);
+  aircraft.push({g,phase,x,y,z});
+}
+makeTrainer(-115,95,-210,0,0xb94d42);
+makeTrainer(135,125,-360,2.1,0x536b83);
+makeTrainer(-210,155,-500,4.2,0xb94d42);
+const heli=new T.Group();sc.add(heli);
+const BK=0x1c1f21,DK=0x2b2f31;
+function ball(c,x,y,z,sx,sy,sz){const o=mesh(new T.SphereGeometry(1,24,16),c,x,y,z,heli);o.scale.set(sx,sy,sz);return o}
+function tube(r1,r2,l,c,x,y,z,p){const o=mesh(new T.CylinderGeometry(r1,r2,l,18),c,x,y,z,p||heli);o.rotation.x=Math.PI/2;return o}
+ball(BK,0,1.4,0,.75,.85,2.3);ball(0x3a5563,0,1.95,-.9,.5,.55,.8);ball(0x3a5563,0,2.2,0,.5,.55,.8);ball(DK,0,1.25,-2.3,.4,.4,.5);ball(0x101214,0,.85,-2.3,.22,.22,.22);
+for(const x of [-.75,.75]){tube(.33,.38,1.8,DK,x,2,.8);ball(DK,x*.8,1,-.2,.3,.35,1.4)}
+tube(.4,.18,4,BK,0,1.6,3.7);box(.1,1.6,.7,BK,0,2.3,5.6,heli);box(2,.08,.5,BK,0,1.55,5.2,heli);
+box(3.6,.09,.6,DK,0,1.35,.2,heli);for(const x of [-1.6,-1,1,1.6])tube(.22,.22,1.1,0x3d4243,x,1.05,.2);
+tube(.05,.05,.9,0x101214,0,.55,-1.7);
+for(const x of [-.85,.85]){const w=mesh(new T.TorusGeometry(.22,.11,10,20),0x111111,x,.33,-.6,heli);w.rotation.y=Math.PI/2;box(.09,.8,.09,DK,x*.85,.7,-.5,heli)}
+mesh(new T.TorusGeometry(.14,.08,8,16),0x111111,0,.25,4.6,heli).rotation.y=Math.PI/2;box(.07,1.2,.07,DK,0,.8,4.6,heli);
+tube(.12,.12,.8,DK,0,2.7,0).rotation.x=0;
+const rotor=new T.Group();rotor.position.set(0,3.05,0);heli.add(rotor);for(let i=0;i<4;i++){const arm=new T.Group();arm.rotation.y=i*Math.PI/2;rotor.add(arm);box(4.6,.035,.3,0x141414,2.4,0,0,arm);box(.35,.04,.31,0xd9b23c,4.75,0,0,arm)}
+const tail=new T.Group();tail.position.set(.3,2,5.6);heli.add(tail);box(.04,1.7,.13,0x141414,0,0,0,tail);box(.04,.13,1.7,0x141414,0,0,0,tail);
+const outside=heli.children.filter(o=>o!==rotor),cockpit=new T.Group();heli.add(cockpit);
+function bar(a,b,r){const A=new T.Vector3(...a),d=new T.Vector3(...b).sub(A),o=mesh(new T.CylinderGeometry(r,r,d.length(),10),0x15181a,0,0,0,cockpit);o.position.copy(A).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())}
+for(const x of [-1,1]){bar([x*.68,1.75,-1.9],[x*.34,2.85,-1.45],.035);bar([x*.34,2.85,-1.45],[x*.4,2.9,0],.035);bar([x*.68,1.75,-1.9],[x*.75,1.75,0],.07)}
+bar([-.34,2.85,-1.45],[.34,2.85,-1.45],.03);
+box(1.4,.6,.12,0x202427,0,1.63,-1.9,cockpit);bar([-.68,1.87,-1.87],[.68,1.87,-1.87],.05);
+const nose=mesh(new T.SphereGeometry(1,24,12),0x1c1f21,0,1.3,-2.5,cockpit);nose.scale.set(.45,.3,.8);
+const mfd=[-.21,.21].map(x=>{const t=canvas(256,256,()=>{}),m=new T.Mesh(new T.PlaneGeometry(.34,.34),new T.MeshBasicMaterial({map:t}));m.position.set(x,1.73,-1.83);cockpit.add(m);box(.39,.39,.02,0x0c0e0f,x,1.73,-1.85,cockpit);return t});
+function panel(f,yaw){const [L,R]=mfd.map(t=>t.g),r=new T.Vector3(1,0,0).applyQuaternion(q);
+L.save();L.fillStyle='#000';L.fillRect(0,0,256,256);L.translate(128,128);L.rotate(Math.asin(T.MathUtils.clamp(r.y,-1,1)));const y=Math.asin(T.MathUtils.clamp(f.y,-1,1))*220;
+L.fillStyle='#2f6f9f';L.fillRect(-300,-500,600,500+y);L.fillStyle='#7a5530';L.fillRect(-300,y,600,500);L.fillStyle='#fff';L.fillRect(-200,y-2,400,4);L.restore();L.fillStyle='#6fff9f';L.fillRect(68,125,44,6);L.fillRect(144,125,44,6);L.fillRect(124,124,8,8);mfd[0].needsUpdate=true;
+R.fillStyle='#000';R.fillRect(0,0,256,256);R.fillStyle='#6fff9f';R.font='bold 34px monospace';[['ALT',(pos.y-.1).toFixed(0)],['KMH',(Math.hypot(vel.x,vel.z)*3.6).toFixed(0)],['V/S',vel.y.toFixed(1)],['TQ %',(col*100).toFixed(0)],['HDG',((360-yaw*180/Math.PI)%360).toFixed(0)]].forEach(([n,v],i)=>{R.fillText(n,18,46+i*46);R.fillText(v,150,46+i*46)});mfd[1].needsUpdate=true}
+const pos=new T.Vector3(),vel=new T.Vector3(),rate=new T.Vector3(),q=new T.Quaternion(),up=new T.Vector3(),eu=new T.Euler();
+let col=0,rpm=0,run=false,dead=false,view=1,prev=[],ac,osc,gain;
+function reset(){pos.set(0,.1,0);vel.set(0,0,0);rate.set(0,0,0);q.identity();col=rpm=0;dead=false;if(run)$('msg').hidden=true}
+reset();
+function sound(){try{ac=ac||new AudioContext();ac.resume();if(osc)return;osc=ac.createOscillator();osc.type='sawtooth';gain=ac.createGain();gain.gain.value=0;const f=ac.createBiquadFilter();f.frequency.value=220;osc.connect(f).connect(gain).connect(ac.destination);osc.start()}catch(e){}}
+function start(){run=true;sound();$('go').textContent='أعد المحاولة';$('msg').hidden=true;reset()}
+$('go').onclick=start;
+const touch={L:[0,0],R:[0,0]};
+for(const k of ['L','R']){const e=$(k),n=e.firstChild;let id=null;
+const move=ev=>{if(ev.pointerId!==id)return;const r=e.getBoundingClientRect(),c=v=>Math.max(-1,Math.min(1,v));const dx=(ev.clientX-r.left-60)/50,dy=(ev.clientY-r.top-60)/50,x=c(turned?dy:dx),y=c(turned?-dx:dy);touch[k]=[x,y];n.style.transform=`translate(${x*36}px,${y*36}px)`};
+const end=ev=>{if(ev.pointerId!==id)return;id=null;touch[k]=[0,0];n.style.transform=''};
+e.onpointerdown=ev=>{id=ev.pointerId;e.setPointerCapture(id);move(ev)};e.onpointermove=move;e.onpointerup=e.onpointercancel=end}
+const key={};addEventListener('keydown',e=>{key[e.code]=1;if(e.code==='KeyC')view^=1;if(e.code==='KeyR')reset();if(e.code.startsWith('Arrow'))e.preventDefault()});addEventListener('keyup',e=>key[e.code]=0);
+const dz=v=>Math.abs(v)<.1?0:Math.sign(v)*Math.pow((Math.abs(v)-.1)/.9,1.5);
+let blocked=false;
+function input(){let gp=null;try{gp=[...navigator.getGamepads()].find(g=>g)}catch(e){blocked=true}
+let a=[0,0,0,0];
+if(gp){a=[0,1,2,3].map(i=>dz(gp.axes[i]||0));const b=gp.buttons.map(x=>x.pressed),hit=i=>b[i]&&!prev[i];
+if(hit(3))view^=1;if(hit(1)){reset();ref=null}if((hit(0)||hit(9))&&!run)start();prev=b}
+const k=(p,n)=>(key[p]||0)-(key[n]||0);
+const m=[touch.L[0]+k('KeyD','KeyA'),touch.L[1]+k('KeyS','KeyW'),touch.R[0]+k('ArrowRight','ArrowLeft'),touch.R[1]+k('ArrowDown','ArrowUp')];
+$('pad').textContent=blocked?'المتصفح هنا يمنع اليد. نزّل الملف وافتحه في المتصفح':gp?'اليد متصلة':'وصّل اليد واضغط أي زر';
+$('L').hidden=$('R').hidden=!!gp;
+return a.map((v,i)=>Math.max(-1,Math.min(1,v+m[i])))}
+function crash(t){dead=true;vel.set(0,0,0);rate.set(0,0,0);$('txt').textContent=t+'. اضغط ○ أو زر الإعادة';$('msg').hidden=false}
+function step(dt,[lx,ly,rx,ry]){
+rpm=Math.min(1,rpm+dt/3);col=Math.max(0,Math.min(1,col-ly*dt*.2));
+const air=pos.y>.15,auth=rpm*rpm;
+const torque=air?(col-.5)*.5:0;
+const want=new T.Vector3(ry*.7,-lx*.9+torque,-rx*.8).multiplyScalar(auth);
+if(!air&&col<.45)want.set(0,0,0);
+rate.lerp(want,1-Math.exp(-dt*1.5));
+q.multiply(new T.Quaternion().setFromEuler(eu.set(rate.x*dt,rate.y*dt,rate.z*dt))).normalize();
+up.set(0,1,0).applyQuaternion(q);
+const ge=1+.12*Math.max(0,1-pos.y/6);
+vel.addScaledVector(up,col*19.62*auth*ge*dt);vel.y-=9.81*dt;
+vel.x*=Math.exp(-.12*dt);vel.z*=Math.exp(-.12*dt);vel.y*=Math.exp(-.5*dt);
+pos.addScaledVector(vel,dt);
+for(const [x,z,r,h] of blocks)if(Math.abs(pos.x-x)<r&&Math.abs(pos.z-z)<r&&pos.y<h)return crash('اصطدمت');
+if(pos.y<=.1){pos.y=.1;
+if(vel.y<-3.5||up.y<.94||Math.hypot(vel.x,vel.z)>5)return crash('هبوط قوي');
+vel.y=Math.max(0,vel.y);vel.x*=Math.exp(-5*dt);vel.z*=Math.exp(-5*dt);
+const f=new T.Vector3(0,0,-1).applyQuaternion(q);q.slerp(new T.Quaternion().setFromEuler(eu.set(0,Math.atan2(-f.x,-f.z),0)),1-Math.exp(-dt*6))}}
+let vr=false,head=null,ref=null,lx0,ly0;const look={x:0,y:0},stereo=new T.StereoCamera(),rt=ren.capabilities.isWebGL2?new T.WebGLMultisampleRenderTarget(2,2):new T.WebGLRenderTarget(2,2),flatCam=new T.OrthographicCamera(-1,1,1,-1,0,1),post=new T.Scene();
+stereo.aspect=.5;
+post.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms:{t:{value:rt.texture}},vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position,1.);}',fragmentShader:'uniform sampler2D t;varying vec2 v;void main(){float e=step(.5,v.x);vec2 c=vec2((v.x-e*.5)*4.-1.,v.y*2.-1.);float r=dot(c,c);vec2 d=c*(1.+.14*r+.05*r*r)*.88;vec3 col=vec3(0.);if(abs(d.x)<1.&&abs(d.y)<1.)col=texture2D(t,vec2((d.x+1.)*.25+e*.5,(d.y+1.)*.5)).rgb;if(abs(v.x-.5)<.0015)col=vec3(1.);gl_FragColor=vec4(col,1.);}'})));
+function orient(e){if(e.alpha===null)return;const d=Math.PI/180,a=turned?90:((screen.orientation&&screen.orientation.angle)??window.orientation??0);
+const o=new T.Quaternion().setFromEuler(new T.Euler(e.beta*d,e.alpha*d,-e.gamma*d,'YXZ'));o.multiply(new T.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2)).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-a*d));
+if(!ref){const y=new T.Euler().setFromQuaternion(o,'YXZ').y;ref=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),-y)}head=ref.clone().multiply(o)}
+async function toggleVR(){
+vr=!vr;document.body.classList.toggle('vr',vr);$('vrb').textContent=vr?'خروج من VR':'وضع VR';
+cam.fov=vr?92:70;cam.updateProjectionMatrix();ref=head=null;look.x=look.y=0;
+if(!vr){removeEventListener('deviceorientation',orient);return}
+view=1;if(!run)start();
+try{
+ const D=window.DeviceOrientationEvent;
+ if(D&&D.requestPermission){const permission=await D.requestPermission();if(permission!=='granted')$('txt').textContent='لم تسمح بحركة الجهاز. اسحب بإصبعك على الشاشة لتدوير النظر.'}
+ addEventListener('deviceorientation',orient);
+}catch(e){$('txt').textContent='استخدم السحب على الشاشة لتدوير النظر يميناً ويساراً.'}
+}
+$('vrb').onclick=toggleVR;
+const cv=ren.domElement;cv.onpointerdown=e=>{lx0=e.clientX;ly0=e.clientY;cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!cv.hasPointerCapture(e.pointerId))return;const dx=e.clientX-lx0,dy=e.clientY-ly0;lx0=e.clientX;ly0=e.clientY;look.x+=(turned?dy:dx)*.008;look.y=T.MathUtils.clamp(look.y+(turned?-dx:dy)*.008,-1.35,1.35)};
+function draw(){if(!vr){ren.setRenderTarget(null);ren.setScissorTest(false);return ren.render(sc,cam)}
+const w=Math.floor(document.body.clientWidth*PR),h=Math.floor(document.body.clientHeight*PR),m=w>>1;if(rt.width!==w||rt.height!==h)rt.setSize(w,h);cam.updateMatrixWorld();stereo.update(cam);
+[stereo.cameraL,stereo.cameraR].forEach((c,i)=>{rt.viewport.set(i*m,0,m,h);rt.scissor.set(i*m,0,m,h);rt.scissorTest=true;ren.setRenderTarget(rt);ren.render(sc,c)});ren.setRenderTarget(null);ren.render(post,flatCam)}
+const dome=new T.Mesh(new T.SphereGeometry(1500,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p;void main(){vec3 n=normalize(p);vec3 c=mix(vec3(.80,.86,.90),vec3(.22,.45,.76),pow(max(n.y,0.),.55));float s=max(dot(n,normalize(vec3(50.,100.,30.))),0.);gl_FragColor=vec4(c+vec3(1.,.85,.6)*pow(s,300.),1.);}'}));sc.add(dome);
+sc.fog.color.set(0xccdbe6);sun.intensity=.65;sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.05;Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,near:1,far:400});sc.add(sun.target);
+sc.traverse(o=>{if(o.isMesh&&o!==dome&&!o.material.isMeshBasicMaterial){o.receiveShadow=true;o.castShadow=o.geometry.type!=='PlaneGeometry'&&o.geometry.type!=='CircleGeometry'}if(o.material)for(const m of [].concat(o.material))if(m.map)m.map.anisotropy=ren.capabilities.getMaxAnisotropy()});
+let last=performance.now();
+function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;const i=input();
+if(run&&!dead){step(dt,i);rotor.rotation.y+=rpm*38*dt;tail.rotation.x+=rpm*55*dt}
+for(const a of aircraft){
+ const t=now*.00012+a.phase;
+ a.g.position.set(a.x+Math.sin(t)*48,a.y+Math.sin(t*1.7)*9,a.z+Math.cos(t)*65);
+ a.g.rotation.y=Math.atan2(Math.cos(t)*48,-Math.sin(t)*65);
+ a.g.rotation.z=Math.sin(t*1.7)*.045;
+}
+const near=aircraft.reduce((best,a)=>Math.min(best,a.g.position.distanceTo(pos)),Infinity);
+$('range').textContent='أقرب طائرة تدريب: '+Math.round(near)+' م';
+if(gain){gain.gain.value=run&&!dead?rpm*(.05+col*.08)*(.6+.4*Math.sin(now/1000*75)):0;osc.frequency.value=45+rpm*25+col*20}
+heli.position.copy(pos);heli.quaternion.copy(q);cockpit.visible=!!view;for(const o of outside)if(o!==cockpit)o.visible=!view;
+const f=new T.Vector3(0,0,-1).applyQuaternion(q),yaw=Math.atan2(-f.x,-f.z);
+if(view){cam.position.set(0,2.3,-.7).applyQuaternion(q).add(pos);cam.quaternion.copy(q).multiply(head||new T.Quaternion().setFromEuler(new T.Euler(look.y,look.x,0,'YXZ')))}
+else{const c=new T.Vector3(Math.sin(yaw)*14,6,Math.cos(yaw)*14).add(pos);cam.position.lerp(c,1-Math.exp(-dt*6));cam.lookAt(pos.x,pos.y+1.5,pos.z)}
+$('alt').textContent=(pos.y-.1).toFixed(0);$('spd').textContent=(Math.hypot(vel.x,vel.z)*3.6).toFixed(0);$('vs').textContent=vel.y.toFixed(1);$('col').textContent=(col*100).toFixed(0);$('hdg').textContent=((360-yaw*180/Math.PI)%360).toFixed(0);
+if(vr)view=1;sun.target.position.copy(pos);sun.position.set(pos.x+50,pos.y+100,pos.z+30);dome.position.copy(pos);if(view)panel(f,yaw);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
