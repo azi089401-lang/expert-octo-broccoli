@@ -37,7 +37,7 @@ h1{margin:0;font:700 34px Georgia,serif}
 <div id="menu"><h1>سلطان 95</h1>
 <div>سيدان أمريكية فخمة، V8 ودفع خلفي</div>
 <div id="load">يحمل السيارة</div><button id="vr" disabled>ادخل VR</button><button id="flat" disabled>قيادة بدون نظارة</button>
-<small>✕ و○ القير، □ ليل، △ إخفاء، L1 ليت، R1 بوري<br>Share صورة، Options أوتوماتيك، L3 توسيط، R3 كاميرا<br>الأسهم: فوق سكن، تحت داخلية، يسار يوتيوب، يمين تصليح</small></div>
+<small>✕ و○ القير، □ ليل، △ إخفاء، L1 ليت، R1 بوري<br>Share صورة، Options أوتوماتيك، L3 توسيط، R3 كاميرا<br>الأسهم: فوق سكن، تحت داخلية، يسار يوتيوب، يمين تصليح<br>لوحة اللمس تصليح</small></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
@@ -134,7 +134,7 @@ const inp={gas:0,brk:0,steer:0},key={};
 const torque=rpm=>{const t=[[700,260],[1500,320],[2500,360],[3400,373],[4250,350],[5000,280],[5500,200]];for(let i=1;i<t.length;i++)if(rpm<=t[i][0]){const[a,b]=t[i-1],[c,d]=t[i];return b+(d-b)*clamp((rpm-a)/(c-a),0,1)}return 0};
 function step(dt){
 const s=st,L=P.a+P.b,au=Math.abs(s.u);
-const dmax=.6/(1+au*.05);s.d+=clamp(inp.steer*dmax-s.d,-1.25*dt,1.25*dt);
+const dmax=Math.min(.55,Math.atan(L*5.5/Math.max(au*au,1))),aim=inp.steer*dmax,rate=Math.abs(aim)<Math.abs(s.d)?2.6:1.1;s.d+=clamp(aim-s.d,-rate*dt,rate*dt);
 const Fzf=clamp(P.m*(9.81*P.b-s.ax*P.h)/L,2000,16000),Fzr=clamp(P.m*(9.81*P.a+s.ax*P.h)/L,2000,16000);
 const dir=s.mode=='R'?-1:1,ratio=s.mode=='R'?2.17:P.g[s.gear];
 const wr=au/P.rad*ratio*P.fd*9.549;
@@ -148,7 +148,7 @@ let Fx=drive-res;const bd=brake/P.m*dt;
 const tire=(al,Fz,used)=>-Math.sqrt(Math.max(.15,1-(used/Fz)**2))*Fz*Math.sin(1.4*Math.atan(8*al));
 const af=Math.atan2(s.v+P.a*s.r,Math.max(au,3))-s.d*(s.u<0?-1:1),ar=Math.atan2(s.v-P.b*s.r,Math.max(au,3));
 const Ff=tire(af,Fzf,brake*.6)*1.02,Fr=tire(ar,Fzr,Math.abs(drive)*.7+brake*.4)*1.18;
-s.Ff=(s.Ff||0)+(Ff-(s.Ff||0))*Math.min(1,dt*11);s.Fr=(s.Fr||0)+(Fr-(s.Fr||0))*Math.min(1,dt*14);
+s.Ff=(s.Ff||0)+(Ff-(s.Ff||0))*Math.min(1,dt*40);s.Fr=(s.Fr||0)+(Fr-(s.Fr||0))*Math.min(1,dt*40);
 let du=(Fx-s.Ff*Math.sin(s.d))/P.m+s.v*s.r,dv=(s.Ff*Math.cos(s.d)+s.Fr)/P.m-s.u*s.r,dr=(P.a*s.Ff*Math.cos(s.d)-P.b*s.Fr)/P.I;
 s.u+=du*dt;s.v+=dv*dt;s.r+=dr*dt;
 if(Math.abs(s.u)<=bd)s.u=0;else s.u-=Math.sign(s.u)*bd;
@@ -156,8 +156,8 @@ const k=clamp(1-Math.abs(s.u)/5,0,1);if(k>0){const rk=s.u*Math.tan(s.d)/L;s.r+=(
 s.ax+=(du-s.v*s.r-s.ax)*dt*8;s.ay+=(s.u*s.r-s.ay)*dt*8;
 s.h+=(s.r+damage*.02*Math.min(Math.abs(s.u),10)*.3)*dt;s.x+=(-Math.sin(s.h)*s.u-Math.cos(s.h)*s.v)*dt;s.z+=(-Math.cos(s.h)*s.u+Math.sin(s.h)*s.v)*dt;
 // تعليق أمريكي ناعم
-s.pv+=((s.ax*.0048-s.pitch)*48-s.pv*10)*dt;s.pitch+=s.pv*dt;
-s.rv+=((s.ay*.0042-s.roll)*48-s.rv*10.5)*dt;s.roll+=s.rv*dt}
+s.pv+=((s.ax*.0026-s.pitch)*110-s.pv*19)*dt;s.pitch+=s.pv*dt;
+s.rv+=((s.ay*.0011-s.roll)*140-s.rv*24)*dt;s.roll+=s.rv*dt}
 
 // الحوادث
 R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=.92;R.shadowMap.enabled=true;R.shadowMap.autoUpdate=false;R.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -245,7 +245,7 @@ let prev=[];
 function hideUI(){const h=$('ui').style.display!='none';$('ui').style.display=h?'none':'';if(h)$('msg').textContent=''}
 function input(dt){let sx=(key.ArrowLeft?1:0)-(key.ArrowRight?1:0),g=key.ArrowUp?1:0,b=key.ArrowDown?1:0;
 const p=navigator.getGamepads&&[...navigator.getGamepads()].find(x=>x);
-if(p){const a=p.axes[0];if(Math.abs(a)>.08)sx=-a*Math.abs(a);g=Math.max(g,p.buttons[7].value);b=Math.max(b,p.buttons[6].value);const now=p.buttons.map(x=>x.pressed);const act=[shiftUp,shiftDown,night,hideUI,lightIn,null,null,null,photo,()=>{st.mode='D';label()},()=>$('rc').onclick(),toggleView,nextSkin,nextTrim,()=>$('pp').onclick(),repair];now.forEach((v,n)=>{if(v&&!prev[n]&&act[n])act[n]()});key.pad=now[5];if(Math.abs(p.axes[2]||0)>.12)look.x=clamp(look.x-p.axes[2]*2.5*dt,-2.6,2.6);if(Math.abs(p.axes[3]||0)>.12)look.y=clamp(look.y-p.axes[3]*1.5*dt,-.8,.8);if(now[3]&&!prev[3])hideUI();if((now[10]&&!prev[10])||(now[11]&&!prev[11]))$('rc').onclick();prev=now}
+if(p){const a=p.axes[0];if(Math.abs(a)>.12)sx=-a*Math.abs(a);g=Math.max(g,p.buttons[7].value);b=Math.max(b,p.buttons[6].value);const now=p.buttons.map(x=>x.pressed);const act=[shiftUp,shiftDown,night,hideUI,lightIn,null,null,null,photo,()=>{st.mode='D';label()},()=>$('rc').onclick(),toggleView,nextSkin,nextTrim,()=>$('pp').onclick(),repair,null,repair];now.forEach((v,n)=>{if(v&&!prev[n]&&act[n])act[n]()});key.pad=now[5];if(Math.abs(p.axes[2]||0)>.12)look.x=clamp(look.x-p.axes[2]*2.5*dt,-2.6,2.6);if(Math.abs(p.axes[3]||0)>.12)look.y=clamp(look.y-p.axes[3]*1.5*dt,-.8,.8);prev=now}
 inp.steer+=clamp(sx-inp.steer,-3.2*dt,3.2*dt);inp.gas+=clamp(g-inp.gas,-5*dt,3*dt);inp.brk+=clamp(b-inp.brk,-6*dt,4*dt)}
 
 let last=performance.now(),acc=0,n=0;
