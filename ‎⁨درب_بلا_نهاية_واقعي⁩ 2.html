@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>درب بلا نهاية - نسخة نظيفة</title>
+  <style>
+    :root{
+      --bg:#14110d;
+      --panel:rgba(24,20,15,.92);
+      --fg:#f6eedf;
+      --mute:#b5a78c;
+      --acc:#e8a33d;
+      --red:#e0503f;
+      --ok:#5fb58a;
+      --line:#4a3f2e;
+      color-scheme:dark;
+    }
+    *{box-sizing:border-box;-webkit-user-select:none;user-select:none}
+    html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--fg);font-family:'Tajawal',system-ui,-apple-system,sans-serif}
+    #app{position:relative;height:100%;width:100%;touch-action:none}
+    canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+    [hidden]{display:none!important}
+    button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer}
+    button.on{background:var(--acc);color:#1b1406;border-color:var(--acc);font-weight:700}
+    #shop{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+    #shop>*{pointer-events:auto}
+    .top{padding:12px 16px 0}
+    h1{margin:0 0 8px;font-size:22px;color:var(--acc)}
+    .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    .sheet{background:var(--panel);border-top:1px solid var(--line);max-height:50%;display:flex;flex-direction:column;padding:10px 16px;gap:8px}
+    #list{overflow-y:auto;flex:1;min-height:0}
+    .part{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .part small{display:block;color:var(--mute);font-size:11px}
+    #stats{font-size:13px;color:var(--mute)}
+    #stats b{color:var(--fg);font-size:16px}
+    #go{background:var(--ok);color:#06180f;font-weight:700;font-size:17px;border:0}
+    #hud{position:absolute;inset:0;pointer-events:none}
+    #hud button{pointer-events:auto}
+    #info{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:12px;background:var(--panel);border-radius:12px;padding:7px 14px;font-variant-numeric:tabular-nums;white-space:nowrap;align-items:center;font-size:13px}
+    #info b{font-size:22px}
+    #tach{position:absolute;top:58px;left:50%;transform:translateX(-50%);width:min(260px,60%);height:8px;background:#0008;border-radius:4px;overflow:hidden}
+    #tach i{display:block;height:100%;width:0;background:var(--ok)}
+    #msg{position:absolute;top:76px;left:12px;right:12px;text-align:center;font-weight:700;font-size:17px;text-shadow:0 2px 4px #000}
+    #tools{position:absolute;top:108px;left:12px;right:12px;display:flex;justify-content:space-between;font-size:12px}
+    #vrOverlay{position:absolute;inset:0;pointer-events:none;z-index:20;display:flex}
+    .vr-eye{flex:1;position:relative;overflow:hidden;border-radius:36px;box-shadow:inset 0 0 0 18px #000}
+    .vr-divider{width:4px;background:#000}
+    #vrControls{position:absolute;top:50%;left:12px;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;pointer-events:auto;z-index:30}
+    #gpStatus{position:fixed;bottom:10px;left:12px;background:rgba(0,0,0,.6);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:12px;z-index:40}
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+
+  <div id="shop">
+    <div class="top">
+      <h1>الورشة</h1>
+      <div class="row" id="cars"></div>
+      <div id="yearBox" style="margin-top:8px;max-width:340px">
+        <span id="yearLbl"></span>
+        <input type="range" id="years" min="1995" max="2026" step="1" dir="ltr" style="width:100%;accent-color:#e8a33d">
+      </div>
+    </div>
+    <div class="sheet">
+      <div class="row" style="justify-content:space-between">
+        <div id="stats"></div>
+        <div class="row">
+          <button id="vrBtn">وضع VR</button>
+          <button id="go">اطلع الخط ◀</button>
+        </div>
+      </div>
+      <div class="row" id="tabs"></div>
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <div id="info">
+      <span><b id="spd">0</b> كم/س</span>
+      <span>القير <b id="gr">N</b></span>
+      <span id="tmp">80°</span>
+      <span id="km">0.0 كم</span>
+    </div>
+    <div id="tach"><i id="rpm"></i></div>
+    <div id="msg"></div>
+    <div id="tools">
+      <div class="row">
+        <button id="back">الورشة</button>
+        <button id="start">تشغيل</button>
+        <button id="camBtn">الكاميرا (V)</button>
+      </div>
+      <div class="row">
+        <button id="easy">كلتش تلقائي</button>
+        <button id="vrHudBtn">VR</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="vrOverlay" hidden>
+    <div class="vr-eye"></div>
+    <div class="vr-divider"></div>
+    <div class="vr-eye"></div>
+    <div id="vrControls">
+      <button id="vrCenter">توسيط النظر</button>
+      <button id="vrExit">خروج من VR</button>
+    </div>
+  </div>
+
+  <div id="gpStatus">اليدة: غير متصلة</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const CARS = {
+  lc: { n: 'لاند' },
+  patrol: { n: 'فتك 2005', hp: 280, tq: 451, w: 2450 },
+  shas: { n: 'شاص 2016', hp: 228, tq: 360, w: 2200 }
+};
+function lcSpec(y) {
+  if (y < 1998) return { g: 80, hp: 212, tq: 373, w: 2300, e: '6 سلندر 4.5' };
+  if (y < 2008) return { g: 100, hp: 235, tq: 430, w: 2450, e: 'V8 4.7' };
+  if (y < 2022) return { g: 200, hp: 381, tq: 544, w: 2650, e: 'V8 5.7' };
+  return { g: 300, hp: 409, tq: 650, w: 2500, e: 'V6 تيربو 3.5' };
+}
+const PAINT = ['#f1efe8','#17171a','#c9ae7c','#a9adb3','#6d1f2c','#1f3f66','#33503a','#b3261e'];
+
+let state = { car: 'lc', year: 2016, paint: 0, easy: false, vr: false, camMode: 0 };
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(65, 1, 0.05, 900);
+
+const hemi = new THREE.HemisphereLight(0xfff1d6, 0x6b5436, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe7c2, 1.1);
+sun.position.set(35, 65, 25);
+scene.add(sun);
+
+const world = new THREE.Group();
+scene.add(world);
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(2000, 2000),
+  new THREE.MeshStandardMaterial({ color: 0xc99a5b, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.06;
+world.add(ground);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(12, 1200),
+  new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: 0.85 })
+);
+road.rotation.x = -Math.PI / 2;
+road.position.set(0, 0.01, -400);
+world.add(road);
+
+// Car + Driver + Cockpit rig
+const carGroup = new THREE.Group();
+scene.add(carGroup);
+let bodyMesh, wheelMesh, gearStick, rightArm, driverHead;
+
+function buildCar() {
+  while (carGroup.children.length) carGroup.remove(carGroup.children[0]);
+  const color = new THREE.Color(PAINT[state.paint || 0]);
+  const paintMat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.22, metalness: 0.35, clearcoat: 0.85 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1d, roughness: 0.7 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x2b3d47, roughness: 0.1, transmission: 0.25, transparent: true, opacity: 0.55 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.85 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc7926b, roughness: 0.65 });
+
+  // Chassis & cabin
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.85, 4.7), paintMat);
+  hull.position.set(0, 0.95, 0);
+  carGroup.add(hull);
+
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.72, 2.1), glassMat);
+  cabin.position.set(0, 1.72, 0.25);
+  carGroup.add(cabin);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.1, 2.15), paintMat);
+  roof.position.set(0, 2.1, 0.25);
+  carGroup.add(roof);
+
+  // Wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.34, 24);
+  wheelGeo.rotateZ(Math.PI / 2);
+  for (const x of [-1.05, 1.05]) {
+    for (const z of [-1.55, 1.55]) {
+      const w = new THREE.Mesh(wheelGeo, darkMat);
+      w.position.set(x, 0.48, z);
+      carGroup.add(w);
+    }
+  }
+
+  // Interior steering wheel & gear stick
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.34, 0.55), darkMat);
+  dash.position.set(0, 1.28, -0.55);
+  carGroup.add(dash);
+
+  wheelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 12, 32), darkMat);
+  wheelMesh.position.set(-0.42, 1.26, -0.28);
+  carGroup.add(wheelMesh);
+
+  gearStick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.26, 12), darkMat);
+  gearStick.position.set(0.05, 1.06, -0.15);
+  carGroup.add(gearStick);
+
+  // Driver character (thobe + arms + head)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.72, 14), clothMat);
+  torso.position.set(-0.42, 1.25, 0.24);
+  carGroup.add(torso);
+
+  driverHead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 14), skinMat);
+  driverHead.position.set(-0.42, 1.74, 0.22);
+  carGroup.add(driverHead);
+
+  const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.45, 10), clothMat);
+  leftArm.rotation.x = -Math.PI / 2.4;
+  leftArm.position.set(-0.42, 1.32, -0.02);
+  carGroup.add(leftArm);
+
+  rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.48, 10), clothMat);
+  rightArm.rotation.x = -Math.PI / 3;
+  rightArm.position.set(-0.18, 1.22, -0.05);
+  carGroup.add(rightArm);
+}
+
+// Driving state
+const car = { v: 0, x: 2.8, s: 0, rpm: 800, gear: 0, on: true, temp: 82, steer: 0, lookYaw: 0, lookPitch: 0, shiftAnim: 0 };
+const input = { gas: 0, brk: 0, clu: 0, steer: 0, handbrake: 0 };
+let mode = 'shop', msgT = 0, vrYawOffset = 0;
+
+function say(t, d = 2.2) { $('msg').textContent = t; msgT = d; }
+function gearName(g) { return g === -1 ? 'R' : g === 0 ? 'N' : String(g); }
+const RAT = { '-1': -3.6, 0: 0, 1: 3.9, 2: 2.3, 3: 1.55, 4: 1.15, 5: 0.9, 6: 0.74 };
+
+function shift(g) {
+  if (g === car.gear) return;
+  if (g !== 0 && !state.easy && input.clu < 0.4) {
+    say('ادعس الكلتش أول!');
+    return;
+  }
+  car.gear = g;
+  car.shiftAnim = 1;
+  $('gr').textContent = gearName(g);
+}
+
+function pollGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = pads && pads[0];
+  if (!gp) {
+    $('gpStatus').textContent = 'اليدة: غير متصلة';
+    return;
+  }
+  $('gpStatus').textContent = 'اليدة متصلة: ' + (gp.id || 'Gamepad');
+  const dz = v => Math.abs(v) < 0.14 ? 0 : v;
+  input.steer = dz(gp.axes[0] || 0);
+  const rx = dz(gp.axes[2] || 0);
+  const ry = dz(gp.axes[3] || 0);
+  if (state.vr) {
+    car.lookYaw -= rx * 0.035;
+    car.lookPitch = Math.max(-0.5, Math.min(0.5, car.lookPitch - ry * 0.025));
+  } else {
+    car.lookYaw = -rx * 0.85;
+    car.lookPitch = -ry * 0.45;
+  }
+  input.brk = Math.max(input.brk, gp.buttons[6] ? gp.buttons[6].value : 0);
+  input.gas = Math.max(input.gas, gp.buttons[7] ? gp.buttons[7].value : 0);
+  input.clu = Math.max(input.clu, (gp.buttons[4] && gp.buttons[4].pressed) || (gp.buttons[2] && gp.buttons[2].pressed) ? 1 : 0);
+  input.handbrake = gp.buttons[0] && gp.buttons[0].pressed ? 1 : 0;
+
+  if (gp.buttons[5] && gp.buttons[5].pressed && !pollGamepad._r1) {
+    shift(Math.min(6, car.gear + 1));
+  }
+  if (gp.buttons[1] && gp.buttons[1].pressed && !pollGamepad._o) {
+    shift(Math.max(-1, car.gear - 1));
+  }
+  pollGamepad._r1 = !!(gp.buttons[5] && gp.buttons[5].pressed);
+  pollGamepad._o = !!(gp.buttons[1] && gp.buttons[1].pressed);
+}
+
+function drive(dt) {
+  input.gas = 0; input.brk = 0; input.clu = 0; input.steer = 0; input.handbrake = 0;
+  pollGamepad();
+
+  const ratio = RAT[car.gear] || 0;
+  const speedScale = Math.max(0.35, 1 - Math.abs(car.v) / 75);
+  car.steer += (input.steer - car.steer) * Math.min(1, dt * 8 * speedScale);
+
+  if (!car.on) {
+    car.rpm = Math.max(0, car.rpm - 3500 * dt);
+  } else if (!ratio || input.clu > 0.5) {
+    const targetRpm = 800 + input.gas * 5600;
+    car.rpm += (targetRpm - car.rpm) * Math.min(1, dt * 6);
+  } else {
+    const wheelRpm = Math.abs(car.v * ratio * 4.1) / 0.44 * 9.55;
+    car.rpm = Math.max(800, Math.min(6800, wheelRpm + input.gas * 1400));
+    const accel = input.gas * (24 / Math.max(0.7, Math.abs(ratio))) * (state.easy || input.clu < 0.3 ? 1 : 0.2);
+    car.v += Math.sign(ratio || 1) * accel * dt;
+  }
+
+  const drag = car.v * 0.018 + (input.brk * 26 + input.handbrake * 34) * dt;
+  if (Math.abs(car.v) <= drag) car.v = 0;
+  else car.v -= Math.sign(car.v) * drag;
+  car.v = Math.max(-14, Math.min(68, car.v));
+
+  car.x += car.steer * Math.min(Math.abs(car.v), 26) * 0.26 * dt * Math.sign(car.v || 1);
+  car.x = Math.max(-12, Math.min(12, car.x));
+  car.s += car.v * dt;
+
+  car.shiftAnim = Math.max(0, car.shiftAnim - dt * 3);
+  car.temp += ((car.on ? 86 + (car.rpm / 6800) * 18 : 35) - car.temp) * dt * 0.08;
+}
+
+// UI setup
+function renderShop() {
+  $('cars').innerHTML = '';
+  for (const k in CARS) {
+    const b = document.createElement('button');
+    b.textContent = CARS[k].n;
+    b.className = k === state.car ? 'on' : '';
+    b.onclick = () => { state.car = k; renderShop(); updateStats(); };
+    $('cars').appendChild(b);
+  }
+  $('tabs').innerHTML = '';
+  ['الدهان'].forEach((n, i) => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    b.className = 'on';
+    $('tabs').appendChild(b);
+  });
+  const list = $('list');
+  list.innerHTML = '';
+  const row = document.createElement('div');
+  row.className = 'part';
+  row.innerHTML = '<div><b>لون السيارة</b><small>اختر لون البدي</small></div>';
+  const r = document.createElement('div');
+  r.className = 'row';
+  PAINT.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.style.cssText = `background:${c};width:40px;height:40px;border:3px solid ${i === state.paint ? '#e8a33d' : '#4a3f2e'}`;
+    b.onclick = () => { state.paint = i; buildCar(); renderShop(); };
+    r.appendChild(b);
+  });
+  row.appendChild(r);
+  list.appendChild(row);
+  updateStats();
+}
+
+function updateStats() {
+  const base = state.car === 'lc' ? lcSpec(state.year) : CARS[state.car];
+  $('stats').innerHTML = `<b>${base.hp}</b> حصان · <b>${base.tq}</b> عزم · ${base.w} كجم${base.e ? ' · ' + base.e : ''}`;
+  $('yearBox').hidden = state.car !== 'lc';
+  $('yearLbl').textContent = 'موديل اللاند: ' + state.year;
+}
+
+function setVR(on) {
+  state.vr = on;
+  $('vrOverlay').hidden = !on;
+  resize();
+}
+
+$('years').value = state.year;
+$('years').oninput = e => { state.year = +e.target.value; updateStats(); };
+$('go').onclick = () => {
+  mode = 'drive';
+  $('shop').hidden = true;
+  $('hud').hidden = false;
+  car.v = 0; car.x = 2.8; car.gear = 0; car.on = true;
+  say('اليدة جاهزة: R2 بنزين، L2 بريك، R1/O قير، العصا اليمنى للنظر', 5);
+  resize();
+};
+$('back').onclick = () => {
+  mode = 'shop';
+  $('hud').hidden = true;
+  $('shop').hidden = false;
+  setVR(false);
+  resize();
+};
+$('start').onclick = () => { car.on = !car.on; say(car.on ? 'اشتغلت' : 'طفت'); };
+$('easy').onclick = () => { state.easy = !state.easy; $('easy').classList.toggle('on', state.easy); };
+$('camBtn').onclick = () => { state.camMode = (state.camMode + 1) % 3; };
+$('vrBtn').onclick = () => setVR(!state.vr);
+$('vrHudBtn').onclick = () => setVR(!state.vr);
+$('vrExit').onclick = () => setVR(false);
+$('vrCenter').onclick = () => { vrYawOffset = car.lookYaw; car.lookYaw = 0; car.lookPitch = 0; };
+
+addEventListener('keydown', e => {
+  if (e.code === 'KeyV') state.camMode = (state.camMode + 1) % 3;
+  if (e.code === 'Escape' && state.vr) setVR(false);
+});
+
+function resize() {
+  const w = $('app').clientWidth, h = $('app').clientHeight;
+  renderer.setSize(w, h, false);
+  cam.aspect = state.vr ? (w / 2) / Math.max(1, h) : w / Math.max(1, h);
+  cam.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+let last = performance.now();
+function renderEye(x, y, w, h, eyeOffset) {
+  renderer.setViewport(x, y, w, h);
+  renderer.setScissor(x, y, w, h);
+  renderer.setScissorTest(true);
+  if (mode === 'shop') {
+    carGroup.position.set(0, 0, 0);
+    carGroup.rotation.y += 0.008;
+    cam.position.set(eyeOffset, 2.5, 6.8);
+    cam.lookAt(0, 1.1, 0);
+  } else {
+    carGroup.position.set(car.x, 0, 0);
+    carGroup.rotation.y = -car.steer * 0.14;
+    if (state.camMode === 0) {
+      // Interior pulled back (not glued to dashboard)
+      cam.position.set(car.x - 0.42 + eyeOffset, 1.84, 0.56);
+      cam.rotation.order = 'YXZ';
+      cam.rotation.y = car.lookYaw - car.steer * 0.14;
+      cam.rotation.x = car.lookPitch - 0.06;
+      cam.rotation.z = -car.steer * 0.05;
+    } else if (state.camMode === 1) {
+      cam.position.set(car.x + eyeOffset, 1.65, -1.6);
+      cam.lookAt(car.x, 1.2, -30);
+    } else {
+      cam.position.set(car.x + eyeOffset, 3.2, 7.5);
+      cam.lookAt(car.x, 1.2, -12);
+    }
+  }
+  renderer.render(scene, cam);
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  scene.background = new THREE.Color(mode === 'shop' ? 0x261f18 : 0xa8cbe0);
+  if (mode === 'drive') {
+    drive(dt);
+    road.position.z = -400 + (car.s % 40);
+    wheelMesh.rotation.z = -car.steer * 2.1;
+    gearStick.rotation.x = (car.gear > 0 ? -0.22 : car.gear < 0 ? 0.22 : 0) + car.shiftAnim * 0.25;
+    rightArm.rotation.z = -car.shiftAnim * 0.45;
+    $('spd').textContent = Math.round(Math.abs(car.v) * 3.6);
+    $('gr').textContent = gearName(car.gear);
+    $('tmp').textContent = Math.round(car.temp) + '°';
+    $('km').textContent = (Math.abs(car.s) / 1000).toFixed(1) + ' كم';
+    $('rpm').style.width = Math.min(100, (car.rpm / 6800) * 100) + '%';
+    if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').textContent = ''; }
+  }
+  const w = $('app').clientWidth, h = $('app').clientHeight;
+  if (state.vr) {
+    const hw = Math.floor(w / 2);
+    renderEye(0, 0, hw, h, -0.04);
+    renderEye(hw, 0, w - hw, h, 0.04);
+  } else {
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+    renderEye(0, 0, w, h, 0);
+  }
+}
+
+buildCar();
+renderShop();
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
