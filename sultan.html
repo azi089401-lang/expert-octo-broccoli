@@ -32,7 +32,7 @@ h1{margin:0;font:700 34px Georgia,serif}
 <button class="b" id="lamp" style="left:110px;top:118px">ليت داخلي</button>
 <button class="b" id="snap" style="right:16px;top:118px">📷 صور</button>
 <div id="adj" style="display:none;position:absolute;left:200px;right:200px;bottom:8px;text-align:center;direction:rtl"><button data-a="turn">لف الموتر</button><button data-a="flip">اقلبه</button><button data-a="1,.08">فوق</button><button data-a="1,-.08">تحت</button><button data-a="2,-.1">قدام</button><button data-a="2,.1">ورا</button><button data-a="0,-.08">يسار</button><button data-a="0,.08">يمين</button></div>
-<label class="b" style="left:44%;top:118px;color:#f1e3c6;background:#1c140fcc;border:1px solid #b79a62;border-radius:40px;padding:12px">+ ملف<input type="file" id="imp2" accept=".glb,.gltf,.fbx,.obj" style="display:none"></label>
+<label class="b" style="left:53%;top:118px;color:#f1e3c6;background:#1c140fcc;border:1px solid #b79a62;border-radius:40px;padding:12px">+ ملف<input type="file" id="imp2" accept=".glb,.gltf,.fbx,.obj" style="display:none"></label>
 <button class="b" id="fix" style="left:16px;top:64px">تصليح</button>
 <button class="b" id="horn" style="left:45%;top:10px">بوري</button>
 </div>
@@ -114,10 +114,14 @@ body.add(patG);patrol=pw}
 let custom=null,custW=[],src=null,turn=0,flip=0;const custG=new THREE.Group(),cEye=[-.4,1.35,0];
 function grabLinc(){if(!linc.length){linc=body.children.filter(o=>o!==lamp&&o!==patG&&o!==custG);lincW=wheels.slice()}}
 function useCar(n){cur=n;linc.forEach(o=>o.visible=!n);lincW.forEach(w=>w.steer.visible=!n);patG.visible=n===1;(patrol||[]).forEach(w=>w.steer.visible=n===1);custG.visible=n===2;custW.forEach(w=>w.steer.visible=n===2);
-if(!n)interior(old);eye=n===2?cEye:n?[-.4,1.57,.02]:[-.466,1.2,-.02];lever.visible=scr.visible=n<2;lever.position.set(n?-.02:-.14,n?.78:.5,n?-.35:-.36);scr.position.set(n?0:-.08,n?1.25:.98,-.62);
-P.m=n===1?2150:n?1700:1980;P.h=n===1?.72:.56;$('car').textContent='الموتر: '+['سلطان','باترول','موترك'][n];$('adj').style.display=n===2?'':'none';repair()}
+if(!n)interior(old);eye=n===2?cEye:n?[-.4,1.57,.02]:[-.466,1.2,-.02];lever.visible=n<2;lever.position.set(n?-.02:-.14,n?.78:.5,n?-.35:-.36);scr.position.set(n?0:-.08,n?1.25:.98,-.62);
+P.m=n===1?2150:n?2500:1980;P.h=n===1?.72:.56;$('car').textContent='الموتر: '+['سلطان','باترول',pname][n];$('adj').style.display=slot===4?'':'none';(n?car:body).add(gauge);gauge.position.set(...(n?[eye[0],eye[1]-.29,eye[2]-.6]:[-.466,.94,-.66]));gauge.visible=!!n||!old;repair()}
 function loadPatrol(){$('msg').textContent='يحمل الباترول...';new THREE.GLTFLoader().load('patrol.glb',g=>{buildPatrol(g);$('msg').textContent='';useCar(1)},undefined,()=>{$('msg').textContent='ما لقيت patrol.glb';if(custom)useCar(2)})}
-function swapCar(){if(!ready)return;grabLinc();if(cur===0)return patrol?useCar(1):loadPatrol();useCar(cur===1&&custom?2:0)}
+const LC=[{f:'lc100.glb',n:'لاندكروزر 100',turn:2,eye:[-.4,1.52,-.05]},{f:'lc200.glb',n:'لاندكروزر 200',turn:2,eye:[-.42,1.55,-.05]}];let slot=0,pname='موترك',mine=null,busy=false;
+function show(o,name,tn,ey){const z=new THREE.Box3().setFromObject(o).getSize(V(0,0,0));src=o;flip=z.y>z.x&&z.y>z.z?3:0;turn=tn;pname=name;cEye.splice(0,3,...ey);buildCustom();useCar(2)}
+function loadLC(i){const c=LC[i];slot=2+i;if(c.o)return show(c.o,c.n,c.turn,c.eye);busy=true;$('msg').textContent='يحمل '+c.n+'...';
+new THREE.GLTFLoader().load(c.f,g=>{busy=false;c.o=g.scene;$('msg').textContent='';show(c.o,c.n,c.turn,c.eye)},undefined,()=>{busy=false;$('msg').textContent='ما لقيت '+c.f+'، ارفعه جنب الصفحة';setTimeout(()=>$('msg').textContent='',4000)})}
+function swapCar(){if(!ready||busy)return;grabLinc();const n=(slot+1)%(mine?5:4);if(n===0){slot=0;useCar(0)}else if(n===1){slot=1;patrol?useCar(1):loadPatrol()}else if(n<4)loadLC(n-2);else{slot=4;show(mine,'موترك',0,[-.4,1.35,0])}}
 // استيراد أي سيارة
 function buildCustom(){custW.forEach(w=>{car.remove(w.steer);wheels.splice(wheels.indexOf(w),1)});custW=[];custG.clear();for(let i=soft_.length;i--;)if(soft_[i].userData.car===2)soft_.splice(i,1);
 const spin0=new THREE.Group(),yaw=new THREE.Group();yaw.add(spin0);spin0.add(src);spin0.rotation.x=flip*Math.PI/2;yaw.updateMatrixWorld(true);
@@ -126,11 +130,17 @@ const k=4.9/Math.max(sz.x,sz.z),c=bx.getCenter(V(0,0,0)),fix=new THREE.Matrix4()
 src.traverse(o=>{if(!o.isMesh)return;const g=o.geometry,a=g.attributes.position,uv=g.attributes.uv,ix=g.index,n=ix?ix.count:a.count,M=fix.clone().multiply(o.matrixWorld);
 const div=t=>!t.normalized?1:t.array instanceof Int16Array?32767:t.array instanceof Uint16Array?65535:t.array instanceof Int8Array?127:255;
 const list=[].concat(o.material),groups=list.length>1?g.groups:[{start:0,count:n,materialIndex:0}];
-for(const gr of groups){const om=list[gr.materialIndex]||list[0],wheel=/wheel|tire|tyre|rim/i.test(o.name+om.name)&&!/steer|spare/i.test(o.name+om.name),B=[[],[],[],[],[]],U=[[],[],[],[],[]];
+for(const gr of groups){const om=list[gr.materialIndex]||list[0],nm=(()=>{let t=om.name,p=o;while(p&&p!==src){t+=' '+p.name;p=p.parent}return t})(),wheel=/wheel|tire|tyre|rim/i.test(nm)&&!/steer|spare/i.test(nm),B=[[],[],[],[],[]],U=[[],[],[],[],[]];
 for(let i=gr.start;i+2<Math.min(n,gr.start+gr.count);i+=3){const J=[0,1,2].map(d=>ix?ix.getX(i+d):i+d),t=J.map(j=>V(a.getX(j),a.getY(j),a.getZ(j)).divideScalar(div(a)).applyMatrix4(M));
 const q=wheel&&t[0].y<1.1&&Math.abs(t[0].x)>.4?(t[0].x>0?1:0)+(t[0].z>0?2:0):4;t.forEach((p,d)=>{B[q].push(p.x,p.y,p.z);if(uv)U[q].push(uv.getX(J[d])/div(uv),uv.getY(J[d])/div(uv))})}
 const mt=om.clone();mt.side=THREE.DoubleSide;if(mt.metalness>.6)mt.metalness=.4;if(/glass|window/i.test(mt.name)){mt.transparent=true;mt.opacity=.18;mt.depthWrite=false}
 B.forEach((f,q)=>{if(!f.length)return;const ng=new THREE.BufferGeometry();ng.setAttribute('position',new THREE.Float32BufferAttribute(f,3));if(uv)ng.setAttribute('uv',new THREE.Float32BufferAttribute(U[q],2));ng.computeVertexNormals();ng.computeBoundingBox();ng.computeBoundingSphere();const m=new THREE.Mesh(ng,mt);m.castShadow=!mt.transparent;parts.push([m,q])})}});
+// أي شي خارج دائرة الكفر يرجع للبدي (رفارف ودعسات)
+for(let q=0;q<4;q++){const L=parts.filter(p=>p[1]===q);let R0=0,c=null;for(const[m]of L){const z=m.geometry.boundingBox.getSize(V(0,0,0));if(z.x<.5&&z.y>.6&&z.y<1&&Math.abs(z.y-z.z)<.08&&z.y>R0){R0=z.y;c=m.geometry.boundingBox.getCenter(V(0,0,0))}}if(!c)continue;
+for(const p of L){const g=p[0].geometry,P_=g.attributes.position.array,T=g.attributes.uv&&g.attributes.uv.array,keep=[[],[]],ku=[[],[]];
+for(let i=0;i<P_.length;i+=9){const ok=[0,3,6].every(d=>Math.abs(P_[i+d]-c.x)<.27&&Math.hypot(P_[i+d+1]-c.y,P_[i+d+2]-c.z)<R0/2+.02)?0:1;for(let j=0;j<9;j++)keep[ok].push(P_[i+j]);if(T)for(let j=0;j<6;j++)ku[ok].push(T[i/9*6+j])}
+if(!keep[1].length)continue;const mk=k=>{const n=new THREE.BufferGeometry();n.setAttribute('position',new THREE.Float32BufferAttribute(keep[k],3));if(T)n.setAttribute('uv',new THREE.Float32BufferAttribute(ku[k],2));n.computeVertexNormals();n.computeBoundingBox();n.computeBoundingSphere();return n};
+const body_=new THREE.Mesh(mk(1),p[0].material);parts.push([body_,4]);if(keep[0].length)p[0].geometry=mk(0);else p[1]=-1}}
 for(let q=0;q<4;q++){const ms=parts.filter(p=>p[1]===q).map(p=>p[0]);if(!ms.length)continue;const b=new THREE.Box3();ms.forEach(m=>b.union(m.geometry.boundingBox));const o=b.getCenter(V(0,0,0)),steer=new THREE.Group(),spin=new THREE.Group();steer.position.copy(o);steer.add(spin);car.add(steer);
 ms.forEach(m=>{m.geometry.translate(-o.x,-o.y,-o.z);spin.add(m)});const w={steer,spin,front:q<2};wheels.push(w);custW.push(w)}
 parts.filter(p=>p[1]===4).forEach(([m])=>{custG.add(m);if(!m.material.transparent){m.userData.car=2;m.userData.orig=m.geometry.attributes.position.array.slice();soft_.push(m)}});
@@ -139,7 +149,7 @@ async function importFile(e){const f=e.target.files[0];e.target.value='';if(!f||
 try{const data=await f.arrayBuffer();let o;
 if(ext==='glb'||ext==='gltf'){const L=new THREE.GLTFLoader(),d=new THREE.DRACOLoader();d.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/');L.setDRACOLoader(d);o=(await new Promise((ok,no)=>L.parse(data,'',ok,no))).scene}
 else if(ext==='fbx')o=new THREE.FBXLoader().parse(data,'');else if(ext==='obj')o=new THREE.OBJLoader().parse(new TextDecoder().decode(data));else return info('الصيغة لازم GLB أو GLTF أو FBX أو OBJ');
-grabLinc();src=o;turn=flip=0;const z=new THREE.Box3().setFromObject(o).getSize(V(0,0,0));if(z.y>z.x&&z.y>z.z)flip=3;buildCustom();useCar(2);info('')}catch(err){info('ما قدرت أفتح الملف، جرب صيغة GLB')}}
+grabLinc();mine=o;slot=4;pname='موترك';src=o;turn=flip=0;const z=new THREE.Box3().setFromObject(o).getSize(V(0,0,0));if(z.y>z.x&&z.y>z.z)flip=3;buildCustom();useCar(2);info('')}catch(err){info('ما قدرت أفتح الملف، جرب صيغة GLB')}}
 function adjust(a){if(a==='turn'){turn++;buildCustom();useCar(2)}else if(a==='flip'){flip=(flip+1)%4;buildCustom();useCar(2)}else{const[i,d]=a.split(',');cEye[+i]+=+d}}
 function setup(gl){const m=gl.scene;m.scale.setScalar(SC);m.rotation.y=Math.PI;body.add(m);S.updateMatrixWorld(true);
 m.traverse(o=>{if(o.isMesh){const t=o.material;if(/Material\.008|windshield/.test(t.name)){t.transparent=true;t.opacity=.12;t.depthWrite=false}else if(t.metalness>.9&&!t.map){t.metalness=.4}}});
